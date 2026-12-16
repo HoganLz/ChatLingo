@@ -287,6 +287,20 @@ struct ChatLingoSelfTest {
         check(pGroupPhoto?.isNonTextSystemOrMedia == true,
               "Non-text group photo bubble filtered cleanly")
 
+        // 图片说明按普通消息翻译，无说明的图片继续过滤，不能把时间或路由当作正文。
+        let pPhotoCaption = WhatsAppInspector.parseMessageBubbleDescription("可能是Sheila发来的照片, any revert about the IVR  contract ?, 年12月15日 16:29, 在Dialog +Cybergate AI agent收到")
+        check(pPhotoCaption?.text == "any revert about the IVR  contract ?" && pPhotoCaption?.direction == .incoming && pPhotoCaption?.senderName == "Sheila" && pPhotoCaption?.timestampLabel == "年12月15日 16:29",
+              "Group photo caption preserves text and sender")
+        let pPhotoComma = WhatsAppInspector.parseMessageBubbleDescription("照片, Hello, please check, 14:11, 从Alice收到")
+        check(pPhotoComma?.text == "Hello, please check" && pPhotoComma?.direction == .incoming,
+              "Photo caption preserves commas and routing direction")
+        let pOutgoingPhoto = WhatsAppInspector.parseMessageBubbleDescription("你的照片, Here it is, 14:07, 发送到Team, 已发送")
+        check(pOutgoingPhoto?.text == "Here it is" && pOutgoingPhoto?.direction == .outgoing,
+              "Outgoing photo caption preserves direction")
+        let pEnglishPhoto = WhatsAppInspector.parseMessageBubbleDescription("Photo from Alice, Please check, 2:11 PM, Received in Team")
+        check(pEnglishPhoto?.text == "Please check" && pEnglishPhoto?.direction == .incoming && pEnglishPhoto?.senderName == "Alice",
+              "English photo caption preserves text and sender")
+
         // Partial unknown resilience: one .unknown bubble must NOT block verified .incoming bubble
         let resilientMonitor = IncomingMessageMonitor(
             inspector: WhatsAppInspector(),

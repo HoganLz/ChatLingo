@@ -376,22 +376,41 @@ public final class WhatsAppInspector: @unchecked Sendable {
         let prefixRaw = String(clean[..<firstComma]).trimmingCharacters(in: .whitespacesAndNewlines)
         let prefixLower = prefixRaw.lowercased()
 
-        // Filter out non-text call/media/system bubbles (including group media like "可能是KERIA发来的照片")
-        let nonTextMediaSuffixes = ["发来的照片", "发来的视频", "发来的语音消息", "发来的图片", "发来的文件", "发来的贴纸", "发来的文档"]
-        for suffix in nonTextMediaSuffixes where prefixRaw.hasSuffix(suffix) {
-            return ParsedBubbleMessage(text: "", direction: .unknown, isNonTextSystemOrMedia: true)
-        }
-        for ntp in nonTextPrefixes where prefixLower == ntp || prefixLower.hasPrefix(ntp + " ") {
-            return ParsedBubbleMessage(text: "", direction: .unknown, isNonTextSystemOrMedia: true)
+        // 图片可能带有独立的文字说明，保留气泡继续解析；其他媒体和系统消息仍直接跳过。
+        let photoSuffixes = ["发来的照片", "发来的图片"]
+        let photoSuffix = photoSuffixes.first { prefixRaw.hasSuffix($0) }
+        let isPhotoBubble = photoSuffix != nil || ["照片", "图片", "你的照片", "你的图片"].contains(prefixRaw)
+            || ["photo", "image", "your photo", "your image"].contains(prefixLower)
+            || prefixLower.hasPrefix("photo from ") || prefixLower.hasPrefix("image from ")
+        if !isPhotoBubble {
+            let nonTextMediaSuffixes = ["发来的视频", "发来的语音消息", "发来的文件", "发来的贴纸", "发来的文档"]
+            for suffix in nonTextMediaSuffixes where prefixRaw.hasSuffix(suffix) {
+                return ParsedBubbleMessage(text: "", direction: .unknown, isNonTextSystemOrMedia: true)
+            }
+            for ntp in nonTextPrefixes where prefixLower == ntp || prefixLower.hasPrefix(ntp + " ") {
+                return ParsedBubbleMessage(text: "", direction: .unknown, isNonTextSystemOrMedia: true)
+            }
         }
 
         var directionFromPrefix: MessageDirection = .unknown
         var senderName: String? = nil
 
-        if prefixRaw == "你的消息" || prefixLower == "your message" || prefixLower == "you" {
+        if prefixRaw == "你的消息" || prefixLower == "your message" || prefixLower == "you"
+            || prefixRaw == "你的照片" || prefixRaw == "你的图片" || prefixLower == "your photo" || prefixLower == "your image" {
             directionFromPrefix = .outgoing
         } else if prefixRaw == "消息" || prefixLower == "message" {
             directionFromPrefix = .incoming
+        } else if let suffix = photoSuffix {
+            directionFromPrefix = .incoming
+            var sender = String(prefixRaw.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if sender.hasPrefix("可能是") {
+                sender = String(sender.dropFirst("可能是".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if !sender.isEmpty { senderName = sender }
+        } else if prefixLower.hasPrefix("photo from ") || prefixLower.hasPrefix("image from ") {
+            directionFromPrefix = .incoming
+            let sender = String(prefixRaw.dropFirst("photo from ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !sender.isEmpty { senderName = sender }
         } else if prefixRaw.hasSuffix("发来的消息") {
             directionFromPrefix = .incoming
             var sender = String(prefixRaw.dropLast("发来的消息".count)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -504,6 +523,10 @@ public final class WhatsAppInspector: @unchecked Sendable {
         }
 
         let finalText = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 无说明的图片在移除路由信息后只剩时间，不应将时间当作消息翻译。
+        if isPhotoBubble && (finalText.isEmpty || isBubbleTimestampSegment(finalText)) {
+            return ParsedBubbleMessage(text: "", direction: .unknown, isNonTextSystemOrMedia: true)
+        }
         guard !finalText.isEmpty else { return nil }
 
         // Combine verifiable prefix + suffix direction signals (never contradict; prefer explicit agreement)
