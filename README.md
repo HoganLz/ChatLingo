@@ -1,6 +1,10 @@
-# ChatLingo — macOS WhatsApp AI Translation Assistant
+# ChatLingo — 跨平台翻译助手
 
-免费、开源、轻量级的 macOS 原生 WhatsApp 桌面端翻译助手（SwiftUI + AppKit + macOS Accessibility API，支持 Intel `x86_64`）。
+ChatLingo 支持 macOS 和 Windows，共用翻译核心。macOS 客户端支持 WhatsApp 聊天辅助翻译；Windows 客户端目前支持手动输入翻译和复制译文，WhatsApp 自动读取及草稿写入尚未实现。
+
+macOS 客户端使用 SwiftUI、AppKit 和 macOS Accessibility API，支持 Intel `x86_64`；Windows 客户端的构建、离线翻译和功能限制详见 [Windows 说明](Windows/README.md)。
+
+以下核心特性及操作说明适用于 macOS 客户端。
 
 ## 核心特性
 

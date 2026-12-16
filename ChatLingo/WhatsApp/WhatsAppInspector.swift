@@ -21,6 +21,8 @@ public struct WhatsAppSnapshot: Sendable {
     public let windowFrame: CGRect
     public let messagesViewportFrame: CGRect
     public let diagnosticNote: String
+    /// 所有消息气泡的屏幕范围，包括没有可翻译文字的图片和其他媒体。
+    public let messageBubbleFrames: [CGRect]
 
     public init(
         isRunning: Bool,
@@ -37,7 +39,8 @@ public struct WhatsAppSnapshot: Sendable {
         sendButtonFrame: CGRect = .zero,
         windowFrame: CGRect = .zero,
         messagesViewportFrame: CGRect = .zero,
-        diagnosticNote: String
+        diagnosticNote: String,
+        messageBubbleFrames: [CGRect] = []
     ) {
         self.isRunning = isRunning
         self.isAccessibilityTrusted = isAccessibilityTrusted
@@ -54,6 +57,7 @@ public struct WhatsAppSnapshot: Sendable {
         self.windowFrame = windowFrame
         self.messagesViewportFrame = messagesViewportFrame
         self.diagnosticNote = diagnosticNote
+        self.messageBubbleFrames = messageBubbleFrames
     }
 }
 
@@ -128,7 +132,8 @@ public final class WhatsAppInspector: @unchecked Sendable {
             sendButtonFrame: extracted.sendButtonFrame,
             windowFrame: windowFrame,
             messagesViewportFrame: extracted.messagesViewportFrame,
-            diagnosticNote: extracted.note
+            diagnosticNote: extracted.note,
+            messageBubbleFrames: extracted.messageBubbleFrames
         )
     }
 
@@ -574,6 +579,7 @@ public final class WhatsAppInspector: @unchecked Sendable {
         var sendButtonFrame: CGRect
         var messagesViewportFrame: CGRect
         var note: String
+        var messageBubbleFrames: [CGRect]
     }
 
     private func extractChatComponents(
@@ -591,6 +597,7 @@ public final class WhatsAppInspector: @unchecked Sendable {
         var messagesTableRawFrame: CGRect = .zero
         var activeHeaderBottomY: CGFloat = windowFrame.origin.y + 44.0
         var bubbleMessages: [(parsed: ParsedBubbleMessage, frame: CGRect, rawDesc: String)] = []
+        var messageBubbleFrames: [CGRect] = []
         var fallbackRightPaneCandidates: [(text: String, frame: CGRect, description: String, identifier: String, help: String)] = []
 
         var foundMessagesTable = false
@@ -665,6 +672,8 @@ public final class WhatsAppInspector: @unchecked Sendable {
 
             // Structured WhatsApp message bubble inside ChatMessagesTableView
             if isMessagesTable && identifier == "WAMessageBubbleTableViewCell" && role == "AXStaticText" {
+                // 不可翻译的图片等气泡也占据显示空间，避免前一条译文遮住它们。
+                if frame.width > 0 && frame.height > 0 { messageBubbleFrames.append(frame) }
                 if let parsed = Self.parseMessageBubbleDescription(desc) {
                     if parsed.isNonTextSystemOrMedia {
                         skippedNonTextBubbles += 1
@@ -833,7 +842,8 @@ public final class WhatsAppInspector: @unchecked Sendable {
             composerFrame: composer?.frame ?? .zero,
             sendButtonFrame: sendButtonFrame,
             messagesViewportFrame: messagesViewportFrame,
-            note: note
+            note: note,
+            messageBubbleFrames: messageBubbleFrames
         )
     }
 

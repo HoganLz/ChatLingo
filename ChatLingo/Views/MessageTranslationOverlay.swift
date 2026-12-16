@@ -147,26 +147,7 @@ public enum InlineCardGeometry {
             }
         }
 
-        // 3. Bottom-pinned bubble (e.g. latest message flush above composer): place cleanly directly ABOVE in same column
-        let prevObstacleBottom = allObstacles
-            .filter { obs in
-                obs.maxY <= bubbleAXFrame.minY + 2.0
-                    && obs.maxX > cardX + 4.0
-                    && obs.minX < cardX + matchedWidth - 4.0
-            }
-            .map(\.maxY)
-            .max() ?? viewportAXFrame.minY
-        let spaceAbove = (bubbleAXFrame.minY - verticalGap) - max(prevObstacleBottom, viewportAXFrame.minY)
-        if preferredBelowY + 32.0 > viewportAXFrame.maxY - 2.0 && spaceAbove >= 32.0 {
-            let aboveH = min(spaceAbove - 1.0, cardHeight)
-            let aboveRect = CGRect(x: cardX, y: bubbleAXFrame.minY - verticalGap - aboveH, width: matchedWidth, height: aboveH)
-            let overlapsAbove = allObstacles.contains { $0.intersects(aboveRect.insetBy(dx: 1.0, dy: 1.0)) }
-            if !overlapsAbove {
-                return makePlacement(globalRect: aboveRect, viewport: viewportAXFrame, isCompact: aboveH <= 36.0)
-            }
-        }
-
-        // 4. Tightly stacked consecutive bubbles (e.g. 5pt vertical gap):
+        // 3. Tightly stacked consecutive bubbles (e.g. 5pt vertical gap):
         //    To avoid covering either the original bubble OR the next adjacent message, tuck a 32pt compact strip
         //    into the clear horizontal space on the exact same row, strictly clamped against all obstacles.
         let sideH: CGFloat = min(cardHeight, max(32.0, min(bubbleAXFrame.height, 40.0)))
@@ -665,7 +646,10 @@ public final class MessageTranslationOverlayManager {
         let resolvedViewport = InlineCardGeometry.resolveDisplayAndClamp(axRect: viewportAX)
         let viewportAppKit = resolvedViewport.appKitFrame
         lastPrimaryScreenHeight = resolvedViewport.display.primaryScreenHeight
-        let allBubbleFrames = snapshot.messages.map(\.axFrame).filter { $0.width > 0 && $0.height > 0 }
+        // 包含没有说明文字的图片等气泡，布局时仍须为其保留空间。
+        let allBubbleFrames = snapshot.messageBubbleFrames.isEmpty
+            ? snapshot.messages.map(\.axFrame).filter { $0.width > 0 && $0.height > 0 }
+            : snapshot.messageBubbleFrames
 
         var positioned: [PositionedTranslationBubble] = []
         var placedGlobalRects: [CGRect] = []

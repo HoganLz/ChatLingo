@@ -347,6 +347,19 @@ struct ChatLingoSelfTest {
         check(placedIncoming != nil && placedIncoming!.globalAXRect.minX == 852 && placedIncoming!.globalAXRect.minY == 535 && placedIncoming!.globalAXRect.width == 279 && !placedIncoming!.isCompact,
               "Incoming bubble: translation placed directly below (+2pt) and left-aligned with matching width")
 
+        // 下一条为无说明图片时，其气泡仍是障碍物，译文应转到原消息旁边。
+        let nextPhotoBubble = CGRect(x: 852, y: 536, width: 300, height: 240)
+        let beforePhoto = InlineCardGeometry.computeUnifiedCardPlacement(
+            bubbleAXFrame: incomingBubble,
+            direction: .incoming,
+            preferredCardHeight: 44,
+            viewportAXFrame: viewport,
+            otherBubbleFrames: [nextPhotoBubble]
+        )
+        check(beforePhoto != nil && !beforePhoto!.globalAXRect.intersects(nextPhotoBubble)
+                && beforePhoto!.globalAXRect.minX >= incomingBubble.maxX,
+              "Translation before photo stays beside its own message and avoids the photo")
+
         let outgoingBubble = CGRect(x: 1301, y: 600, width: 209, height: 33)
         let placedOutgoing = InlineCardGeometry.computeUnifiedCardPlacement(
             bubbleAXFrame: outgoingBubble,

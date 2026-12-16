@@ -2,7 +2,7 @@
 
 当前 Windows 客户端提供手动输入、在线或 Argos 离线翻译和复制译文；翻译请求、提示词、引擎适配和完整性检查使用同一个 `ChatLingoShared` Swift 模块。API Key 和文本只通过子进程标准输入传递，不写入命令行参数或配置文件；关闭客户端后需重新输入密钥。在线翻译会把输入文本发送到所配置的翻译服务。
 
-Windows 客户端尚未实现 WhatsApp 消息监听、草稿写入、自动发送拦截、持久设置及安装包，尚未完成 Windows 真机验证。请勿将它视为与 macOS 功能对等或可直接发布的版本。
+Windows 客户端尚未实现 WhatsApp 消息监听、草稿写入、自动发送拦截及持久设置；Windows 安装包已通过云端构建和模拟检查，但尚未完成 Windows 桌面真机验证。请勿将它视为与 macOS 功能对等或可直接发布的版本。
 
 ## 构建
 
@@ -36,4 +36,4 @@ swift build --product ChatLingoSharedCommand
 python SharedTests/provider_integration.py (Join-Path (swift build --show-bin-path) 'ChatLingoSharedCommand.exe')
 ```
 
-第一项检查语言、提示词、完整性校验及离线拦截；第二项集成检查使用本地模拟 HTTP 服务和临时离线桥接，不调用线上翻译服务。当前这些检查已在 macOS 运行，仍需在 Windows 运行。
+第一项检查语言、提示词、完整性校验及离线拦截；第二项集成检查使用本地模拟 HTTP 服务和临时离线桥接，不调用线上翻译服务。这些检查已在 macOS 和 Windows 云端构建机运行。
