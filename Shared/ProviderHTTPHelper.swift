@@ -1,5 +1,4 @@
 import Foundation
-import CoreFoundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -18,7 +17,7 @@ public enum ProviderHTTPHelper {
         var timedRequest = request
         timedRequest.timeoutInterval = clampedTimeout
 
-        let start = CFAbsoluteTimeGetCurrent()
+        let start = Date.timeIntervalSinceReferenceDate
         let (data, response): (Data, URLResponse) = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let lock = NSLock()
@@ -67,7 +66,7 @@ public enum ProviderHTTPHelper {
         } onCancel: {
             // Task cancellation handled naturally by caller checking Task.isCancelled
         }
-        let latencyMs = Int((CFAbsoluteTimeGetCurrent() - start) * 1000.0)
+        let latencyMs = Int((Date.timeIntervalSinceReferenceDate - start) * 1000.0)
 
         guard let http = response as? HTTPURLResponse else {
             throw TranslationError.invalidResponse("收到非 HTTP 响应")

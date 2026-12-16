@@ -1,5 +1,4 @@
 import Foundation
-import CoreFoundation
 #if canImport(NaturalLanguage)
 import NaturalLanguage
 #endif
@@ -215,9 +214,9 @@ public enum LanguageDetector {
     }
 
     public static func analyze(_ text: String) -> Analysis {
-        let start = CFAbsoluteTimeGetCurrent()
+        let start = Date.timeIntervalSinceReferenceDate
         let result = OfflineLanguageDetector.detectWithConfidence(text)
-        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        let elapsedMs = (Date.timeIntervalSinceReferenceDate - start) * 1000.0
 
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasLetters = trimmed.unicodeScalars.contains { CharacterSet.letters.contains($0) }

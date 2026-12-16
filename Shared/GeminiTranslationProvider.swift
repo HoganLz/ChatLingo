@@ -1,5 +1,4 @@
 import Foundation
-import CoreFoundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -182,7 +181,7 @@ public final class GeminiTranslationProvider: TranslationProvider, @unchecked Se
     public func testConnection(timeoutSeconds: TimeInterval = 10.0) async -> ProviderConnectionTestResult {
         let cfg = configProvider()
         let cleanModel = Self.sanitizeModelID(cfg.modelID)
-        let start = CFAbsoluteTimeGetCurrent()
+        let start = Date.timeIntervalSinceReferenceDate
         let probeRequest = TranslationRequest(
             sourceText: "Good morning.",
             sourceLanguage: .en,
@@ -204,7 +203,7 @@ public final class GeminiTranslationProvider: TranslationProvider, @unchecked Se
                 message: "Provider：\(displayName) | Model：\(res.modelID) | HTTP：200 | Latency：\(res.latencyMs) ms | Response：\(res.translatedText)"
             )
         } catch {
-            let elapsed = Int((CFAbsoluteTimeGetCurrent() - start) * 1000.0)
+            let elapsed = Int((Date.timeIntervalSinceReferenceDate - start) * 1000.0)
             return ProviderConnectionTestResult(
                 providerID: .gemini,
                 modelID: cleanModel,

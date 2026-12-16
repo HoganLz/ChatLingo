@@ -1,5 +1,4 @@
 import Foundation
-import CoreFoundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -179,7 +178,7 @@ public final class DeepLTranslationProvider: TranslationProvider, @unchecked Sen
 
     public func testConnection(timeoutSeconds: TimeInterval = 5.0) async -> ProviderConnectionTestResult {
         let cfg = configProvider()
-        let start = CFAbsoluteTimeGetCurrent()
+        let start = Date.timeIntervalSinceReferenceDate
         let probeRequest = TranslationRequest(
             sourceText: "Good morning.",
             sourceLanguage: .en,
@@ -198,7 +197,7 @@ public final class DeepLTranslationProvider: TranslationProvider, @unchecked Sen
                 message: "连接成功（DeepL，耗时 \(res.latencyMs) ms）"
             )
         } catch {
-            let elapsed = Int((CFAbsoluteTimeGetCurrent() - start) * 1000.0)
+            let elapsed = Int((Date.timeIntervalSinceReferenceDate - start) * 1000.0)
             return ProviderConnectionTestResult(
                 providerID: .deepl,
                 modelID: cfg.modelID,

@@ -1,5 +1,4 @@
 import Foundation
-import CoreFoundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -168,7 +167,7 @@ public final class ClaudeTranslationProvider: TranslationProvider, @unchecked Se
 
     public func testConnection(timeoutSeconds: TimeInterval = 5.0) async -> ProviderConnectionTestResult {
         let cfg = configProvider()
-        let start = CFAbsoluteTimeGetCurrent()
+        let start = Date.timeIntervalSinceReferenceDate
         let probeRequest = TranslationRequest(
             sourceText: "Good morning.",
             sourceLanguage: .en,
@@ -187,7 +186,7 @@ public final class ClaudeTranslationProvider: TranslationProvider, @unchecked Se
                 message: "连接成功（模型 \(res.modelID)，耗时 \(res.latencyMs) ms）"
             )
         } catch {
-            let elapsed = Int((CFAbsoluteTimeGetCurrent() - start) * 1000.0)
+            let elapsed = Int((Date.timeIntervalSinceReferenceDate - start) * 1000.0)
             return ProviderConnectionTestResult(
                 providerID: .claude,
                 modelID: cfg.modelID,

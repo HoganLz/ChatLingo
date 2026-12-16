@@ -1,5 +1,4 @@
 import Foundation
-import CoreFoundation
 #if canImport(os)
 import os
 #endif
@@ -120,13 +119,13 @@ public final class ArgosTranslateProvider: TranslationProvider, @unchecked Senda
             throw TranslationError.providerUnavailable("未找到内置 Argos 离线运行时")
         }
 
-        let start = CFAbsoluteTimeGetCurrent()
+        let start = Date.timeIntervalSinceReferenceDate
         let data = try await runBridge(
             runtime: runtime,
             arguments: ["translate", sourceLanguage.argosCode, targetLanguage.argosCode],
             stdinText: trimmed
         )
-        let latencyMs = Int((CFAbsoluteTimeGetCurrent() - start) * 1000.0)
+        let latencyMs = Int((Date.timeIntervalSinceReferenceDate - start) * 1000.0)
 
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw TranslationError.invalidResponse("Argos Bridge 返回非 JSON 内容")
