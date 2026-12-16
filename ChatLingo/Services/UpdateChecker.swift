@@ -12,12 +12,12 @@ public struct UpdateInfo: Equatable, Sendable {
 public enum UpdateChecker {
     /// Unified short version read from Info.plist (`CFBundleShortVersionString`).
     public static var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.1"
     }
 
     /// Unified build number read from Info.plist (`CFBundleVersion`).
     public static var buildNumber: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "2"
     }
 
     /// Unified UI display version string (e.g. "v1.0.0").
