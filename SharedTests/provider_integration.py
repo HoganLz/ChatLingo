@@ -70,7 +70,7 @@ def main():
             result = run_command(binary, {**request, "provider": "argos", "baseURL": "",
                                           "pythonPath": sys.executable, "bridgePath": str(bridge) + ".missing"})
             assert "error" in result, result
-        print("共享命令在线与离线模拟检查通过")
+        print("Shared command online and offline checks passed")
     finally:
         server.shutdown()
         server.server_close()
