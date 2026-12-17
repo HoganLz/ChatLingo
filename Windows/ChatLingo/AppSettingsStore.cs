@@ -14,13 +14,47 @@ internal sealed class AppSettingsStore
         "ChatLingo",
         "settings.json");
 
-    public string Provider { get; set; } = "argos";
+    public string Provider { get; set; } = "openai";
     public string BaseUrl { get; set; } = "";
     public string Model { get; set; } = "";
     public string PythonPath { get; set; } = "";
-    public string SourceLanguage { get; set; } = "en";
+    public string SourceLanguage { get; set; } = "";
     public string TargetLanguage { get; set; } = "zh-CN";
+    public string IncomingTargetLanguage { get; set; } = "zh-CN";
+    public string OutgoingTargetLanguage { get; set; } = "en";
     public string ProtectedApiKey { get; set; } = "";
+    public bool AutoTranslateIncoming { get; set; } = true;
+    public bool OfflineMode { get; set; }
+    public bool ArgosFallbackEnabled { get; set; } = true;
+    public bool TranslationCacheEnabled { get; set; } = true;
+    public int ContextMessageCount { get; set; } = 3;
+    public string TranslationStyle { get; set; } = "natural";
+    public Dictionary<string, string> CustomGlossary { get; set; } = new(StringComparer.Ordinal);
+    public string BackupProvider { get; set; } = "";
+    public double RequestTimeoutSeconds { get; set; } = 8;
+    public Dictionary<string, ProviderSettings> Providers { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>读取某个翻译引擎独立的服务地址、模型和加密密钥。</summary>
+    public ProviderSettings GetProviderSettings(string provider) =>
+        Providers.TryGetValue(provider, out ProviderSettings? value) ? value : new ProviderSettings();
+
+    /// <summary>保存某个翻译引擎独立的连接配置。</summary>
+    public void SetProviderSettings(string provider, ProviderSettings value) => Providers[provider] = value;
+
+    public string ReadProviderApiKey(string provider)
+    {
+        ProviderSettings value = GetProviderSettings(provider);
+        if (string.IsNullOrEmpty(value.ProtectedApiKey)) return provider == Provider ? ReadApiKey() : "";
+        try { return Encoding.UTF8.GetString(Unprotect(Convert.FromBase64String(value.ProtectedApiKey))); }
+        catch (Exception ex) when (ex is FormatException or CryptographicException) { return ""; }
+    }
+
+    public void SetProviderApiKey(string provider, string apiKey)
+    {
+        ProviderSettings value = GetProviderSettings(provider);
+        value.ProtectedApiKey = string.IsNullOrEmpty(apiKey) ? "" : Convert.ToBase64String(Protect(Encoding.UTF8.GetBytes(apiKey)));
+        SetProviderSettings(provider, value);
+    }
 
     public static AppSettingsStore Load()
     {
@@ -90,6 +124,14 @@ internal sealed class AppSettingsStore
             finally { LocalFree(output.Data); }
         }
         finally { Marshal.FreeHGlobal(input.Data); }
+    }
+
+    internal sealed class ProviderSettings
+    {
+        public string BaseUrl { get; set; } = "";
+        public string Model { get; set; } = "";
+        public string PythonPath { get; set; } = "";
+        public string ProtectedApiKey { get; set; } = "";
     }
 
     [StructLayout(LayoutKind.Sequential)]

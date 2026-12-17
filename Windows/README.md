@@ -1,8 +1,10 @@
 # Windows 客户端开发说明
 
-当前 Windows 客户端提供手动翻译、WhatsApp 可访问性树轮询、收到消息自动翻译、消息附近译文浮窗、可见消息手动翻译，以及草稿翻译预览和确认写回。快捷键为 Ctrl+Alt+T。翻译请求和引擎适配使用同一个 `ChatLingoShared` Swift 模块。API Key 通过当前 Windows 用户的 DPAPI 加密保存在本地；正文只通过子进程标准输入传递，不写入命令行参数或配置文件。在线翻译会把输入文本发送到所配置的翻译服务。
+Windows 客户端与 macOS 共用 `ChatLingoShared` 翻译提示词、Provider 和完整性校验。当前界面提供 OpenAI 兼容服务、Gemini、Claude、DeepL 和 Argos；各 Provider 的地址、模型、API Key 分别保存，密钥使用当前 Windows 用户的 DPAPI 加密。支持主引擎、一个备用在线引擎、失败时 Argos 兜底、纯离线开关、请求超时、翻译风格、术语表、可见消息上下文、内存缓存，以及收件/草稿独立目标语言。
 
-WhatsApp 自动化依赖 Windows WhatsApp 的 UI Automation 节点。客户端无法可靠判断消息左右方向时会停止自动翻译；草稿写回需要输入框提供可写的 ValuePattern，未能验证时保留原草稿。Windows 真机上的消息分类、浮窗避让、快捷键和安装后运行仍需验证，当前 Windows 包尚未达到 macOS 功能对等。
+WhatsApp 功能包括轮询当前窗口、方向可靠时自动翻译新收到的消息、手动翻译当前可见消息、消息附近浮窗、Ctrl+Alt+T 草稿翻译预览，以及确认后写回输入框或剪贴板。确认操作不会发送消息。API Key 和正文通过子进程标准输入传给共享翻译核心，不进入命令行参数或配置文件。在线 Provider 会收到待翻译正文及用户启用的有限上下文；纯离线模式只调用 Argos。
+
+Windows UI Automation 与 macOS Accessibility 的节点结构不同。当前方向判断基于消息在窗口中的左右位置；无法识别两侧消息时会停止自动翻译。草稿写回需要 WhatsApp 暴露可写的 ValuePattern，失败时保留原草稿并可改用剪贴板。Windows 真机上的消息分类、图片说明节点、浮窗避让、热键、安装后运行和离线 Python/模型仍需验证。Windows 尚未实现 macOS 的系统翻译框架、离线模型图形化下载、Provider 健康度/最快引擎选择、持久翻译历史及自动更新检查，因此目前是核心流程对齐，尚非所有功能完全等同。
 
 ## 构建
 

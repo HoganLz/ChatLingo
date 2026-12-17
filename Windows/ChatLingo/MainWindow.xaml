@@ -3,21 +3,32 @@
     <StackPanel Margin="18">
       <TextBlock Text="ChatLingo 翻译" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
       <TextBlock Text="翻译引擎" />
-      <ComboBox x:Name="Provider" SelectedIndex="0" SelectionChanged="ProviderChanged" Margin="0,4,0,8">
+      <ComboBox x:Name="Provider" SelectedIndex="1" SelectionChanged="ProviderChanged" Margin="0,4,0,8">
         <ComboBoxItem Content="Argos Translate（离线）" Tag="argos"/><ComboBoxItem Content="OpenAI / 兼容服务" Tag="openai"/><ComboBoxItem Content="Gemini" Tag="gemini"/><ComboBoxItem Content="Claude" Tag="claude"/><ComboBoxItem Content="DeepL" Tag="deepl"/>
       </ComboBox>
+      <WrapPanel Margin="0,0,0,8"><TextBlock Text="备用在线引擎" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="BackupProvider" Width="210" SelectionChanged="SettingsChanged"><ComboBoxItem Content="不启用" Tag=""/><ComboBoxItem Content="OpenAI / 兼容服务" Tag="openai"/><ComboBoxItem Content="Gemini" Tag="gemini"/><ComboBoxItem Content="Claude" Tag="claude"/><ComboBoxItem Content="DeepL" Tag="deepl"/></ComboBox></WrapPanel>
       <TextBlock Text="离线 Python 路径（选择 Argos 时填写）"/><TextBox x:Name="PythonPath" TextChanged="SettingsChanged" Margin="0,4,0,8"/>
       <TextBlock Text="服务地址"/><TextBox x:Name="BaseUrl" TextChanged="SettingsChanged" Margin="0,4,0,8"/>
       <TextBlock Text="模型"/><TextBox x:Name="Model" TextChanged="SettingsChanged" Margin="0,4,0,8"/>
       <TextBlock Text="API Key（使用 Windows 用户加密保存）"/><PasswordBox x:Name="ApiKey" PasswordChanged="SettingsChanged" Margin="0,4,0,8"/>
       <WrapPanel Margin="0,0,0,8"><TextBlock Text="原文语言" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="SourceLanguage" Width="130" SelectionChanged="SettingsChanged" Margin="0,0,16,0"/><TextBlock Text="目标语言" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="TargetLanguage" Width="130" SelectionChanged="SettingsChanged"/></WrapPanel>
+      <GroupBox Header="翻译偏好" Margin="0,0,0,8"><StackPanel Margin="8">
+        <CheckBox x:Name="OfflineMode" Content="纯离线模式（阻止所有在线请求）" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
+        <CheckBox x:Name="ArgosFallback" Content="在线翻译失败时使用 Argos 离线兜底" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
+        <CheckBox x:Name="TranslationCache" Content="启用内存翻译缓存（关闭应用后清除）" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
+        <WrapPanel Margin="0,0,0,6"><TextBlock Text="翻译风格" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="TranslationStyle" Width="160" SelectionChanged="SettingsChanged"><ComboBoxItem Content="自然适配" Tag="natural"/><ComboBoxItem Content="商务专业" Tag="business"/><ComboBoxItem Content="技术研发" Tag="technical"/><ComboBoxItem Content="日常口语" Tag="casual"/></ComboBox></WrapPanel>
+        <TextBlock x:Name="ContextCountLabel"/><Slider x:Name="ContextCount" Minimum="0" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="SettingsChanged"/>
+        <TextBlock x:Name="TimeoutLabel"/><Slider x:Name="RequestTimeout" Minimum="1" Maximum="12" TickFrequency="0.5" IsSnapToTickEnabled="True" ValueChanged="SettingsChanged"/>
+        <TextBlock Text="自定义术语（每行一组，格式：原词=译词）" Margin="0,4,0,0"/><TextBox x:Name="Glossary" AcceptsReturn="True" TextWrapping="Wrap" Height="70" VerticalScrollBarVisibility="Auto" TextChanged="SettingsChanged"/>
+      </StackPanel></GroupBox>
       <TextBlock Text="原文"/><TextBox x:Name="SourceText" AcceptsReturn="True" TextWrapping="Wrap" Height="90" VerticalScrollBarVisibility="Auto" Margin="0,4,0,8"/>
       <Button x:Name="TranslateButton" Content="翻译" Click="TranslateClicked" Height="32" Margin="0,0,0,8"/>
       <TextBlock Text="译文"/><TextBox x:Name="ResultText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="90" VerticalScrollBarVisibility="Auto" Margin="0,4,0,8"/>
       <Button Content="复制译文" Click="CopyClicked" Height="30"/>
       <Separator Margin="0,12"/>
       <TextBlock Text="WhatsApp 自动翻译" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
-      <CheckBox x:Name="AutoTranslateIncoming" Content="自动翻译收到的消息" IsChecked="True" Margin="0,0,0,6"/>
+      <WrapPanel Margin="0,0,0,8"><TextBlock Text="接收目标语言" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="IncomingTargetLanguage" Width="150" SelectionChanged="SettingsChanged" Margin="0,0,12,0"/><TextBlock Text="草稿目标语言" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="OutgoingTargetLanguage" Width="150" SelectionChanged="SettingsChanged"/></WrapPanel>
+      <CheckBox x:Name="AutoTranslateIncoming" Content="自动翻译收到的消息" IsChecked="True" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
       <TextBlock x:Name="WhatsAppStatus" Text="正在检测 WhatsApp…" TextWrapping="Wrap" Margin="0,0,0,8"/>
       <Button Content="翻译当前可见消息" Click="TranslateVisibleClicked" Height="30" Margin="0,0,0,8"/>
       <Button Content="翻译当前草稿…" Click="TranslateDraftClicked" Height="30"/>
