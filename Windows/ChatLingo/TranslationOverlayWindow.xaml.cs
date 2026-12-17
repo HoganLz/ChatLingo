@@ -4,7 +4,7 @@ using System.Windows.Media;
 namespace ChatLingo;
 
 /// <summary>在 WhatsApp 原消息附近显示译文，不会操作聊天输入框或发送消息。</summary>
-internal partial class TranslationOverlayWindow : Window
+public partial class TranslationOverlayWindow : Window
 {
     public TranslationOverlayWindow(string translation, Rect messageBounds, IReadOnlyList<Rect> messageFrames, string direction)
     {

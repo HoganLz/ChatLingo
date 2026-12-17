@@ -89,15 +89,21 @@ internal sealed class WhatsAppAutomation
         if (window == null) return false;
         AutomationElementCollection nodes = window.FindAll(TreeScope.Descendants,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+        var editors = new List<(AutomationElement Element, double Bottom)>();
         foreach (AutomationElement node in nodes)
+        {
+            try { editors.Add((node, node.Current.BoundingRectangle.Bottom)); }
+            catch (ElementNotAvailableException) { }
+            catch (InvalidOperationException) { }
+        }
+        foreach (var editor in editors.OrderByDescending(item => item.Bottom))
         {
             try
             {
-                if (node.TryGetCurrentPattern(ValuePattern.Pattern, out object pattern) && pattern is ValuePattern valuePattern && !valuePattern.Current.IsReadOnly)
-                {
-                    valuePattern.SetValue(text);
-                    return string.Equals(ReadValue(node), text, StringComparison.Ordinal);
-                }
+                if (!editor.Element.TryGetCurrentPattern(ValuePattern.Pattern, out object pattern) ||
+                    pattern is not ValuePattern valuePattern || valuePattern.Current.IsReadOnly) continue;
+                valuePattern.SetValue(text);
+                return string.Equals(ReadValue(editor.Element), text, StringComparison.Ordinal);
             }
             catch (ElementNotAvailableException) { }
             catch (InvalidOperationException) { }
