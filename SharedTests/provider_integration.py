@@ -54,7 +54,9 @@ def main():
                    "sourceLanguage": "en", "targetLanguage": "zh-CN"}
         for provider, suffix in [("openai", "/v1"), ("gemini", "/v1beta"), ("claude", ""), ("deepl", "")]:
             result = run_command(binary, {**request, "provider": provider, "baseURL": base + suffix})
-            assert result == {"text": "你好"}, (provider, result)
+            assert result["text"] == "你好", (provider, result)
+            assert result["provider"] == provider, (provider, result)
+            assert result["latencyMs"] >= 0, (provider, result)
         with tempfile.TemporaryDirectory(prefix="chatlingo-argos-test-") as directory:
             bridge = Path(directory) / "bridge.py"
             bridge.write_text(
@@ -66,7 +68,9 @@ def main():
                 encoding="utf-8")
             result = run_command(binary, {**request, "provider": "argos", "baseURL": "",
                                           "pythonPath": sys.executable, "bridgePath": str(bridge)})
-            assert result == {"text": "你好"}, result
+            assert result["text"] == "你好", result
+            assert result["provider"] == "argos", result
+            assert result["latencyMs"] >= 0, result
             result = run_command(binary, {**request, "provider": "argos", "baseURL": "",
                                           "pythonPath": sys.executable, "bridgePath": str(bridge) + ".missing"})
             assert "error" in result, result

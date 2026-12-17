@@ -35,10 +35,12 @@ public partial class MainWindow : Window
     private string? activeWhatsAppTitle;
     private string activeProvider = "";
     private HwndSource? windowSource;
+    private static readonly HttpClient updateClient = new();
 
     public MainWindow()
     {
         InitializeComponent();
+        VersionStatus.Text = $"版本 v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.1"}";
         LanguageOption[] languages = [new("en", "英语"), new("zh-CN", "简体中文"), new("ja", "日语"), new("ko", "韩语"), new("si", "僧伽罗语"), new("ta", "泰米尔语")];
         SourceLanguage.ItemsSource = new[] { new LanguageOption("", "自动识别") }.Concat(languages).ToArray();
         TargetLanguage.ItemsSource = languages;
@@ -66,7 +68,10 @@ public partial class MainWindow : Window
         AutoTranslateIncoming.IsChecked = settings.AutoTranslateIncoming;
         OfflineMode.IsChecked = settings.OfflineMode;
         ArgosFallback.IsChecked = settings.ArgosFallbackEnabled;
+        AutoSwitchProvider.IsChecked = settings.AutoSwitchProviderEnabled;
+        AutoSelectFastest.IsChecked = settings.AutoSelectFastestEnabled;
         TranslationCache.IsChecked = settings.TranslationCacheEnabled;
+        SaveHistory.IsChecked = settings.SaveHistoryEnabled;
         TranslationStyle.SelectedValuePath = "Tag";
         TranslationStyle.SelectedValue = settings.TranslationStyle;
         Glossary.Text = string.Join(Environment.NewLine, settings.CustomGlossary.Select(item => $"{item.Key}={item.Value}"));
@@ -220,6 +225,113 @@ public partial class MainWindow : Window
         return "已将译文复制到剪贴板；消息尚未发送。";
     }
 
+    private void ShowHistoryClicked(object sender, RoutedEventArgs e)
+    {
+        List<AppSettingsStore.TranslationHistoryItem> history = settings.ReadHistory();
+        if (history.Count == 0)
+        {
+            WhatsAppStatus.Text = "本地没有已保存的翻译历史。";
+            return;
+        }
+        string content = string.Join("\n\n", history.AsEnumerable().Reverse().Take(12).Select(item =>
+            $"[{item.TranslatedAt.ToLocalTime():yyyy-MM-dd HH:mm}] {item.SourceLanguage} → {item.TargetLanguage}\n原文：{LimitHistoryText(item.SourceText)}\n译文：{LimitHistoryText(item.TranslatedText)}"));
+        MessageBox.Show(content, "最近的翻译历史", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void ClearHistoryClicked(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show("确定要永久删除本机保存的翻译历史吗？", "清空翻译历史",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        try
+        {
+            settings.ClearHistory();
+            WhatsAppStatus.Text = "本地翻译历史已清空。";
+        }
+        catch (IOException ex) { WhatsAppStatus.Text = $"清空历史失败：{ex.Message}"; }
+    }
+
+    private static string LimitHistoryText(string text) => text.Length <= 300 ? text : text[..300] + "…";
+
+    private void SaveTranslationHistory(string source, string translated, string sourceLanguage, string targetLanguage)
+    {
+        if (SaveHistory.IsChecked != true) return;
+        try
+        {
+            List<AppSettingsStore.TranslationHistoryItem> history = settings.ReadHistory();
+            history.Add(new(DateTime.UtcNow, sourceLanguage, targetLanguage, source, translated));
+            if (history.Count > 1000) history.RemoveRange(0, history.Count - 1000);
+            settings.WriteHistory(history);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            WhatsAppStatus.Text = $"翻译历史保存失败：{ex.Message}";
+        }
+    }
+
+    private async void CheckUpdatesClicked(object sender, RoutedEventArgs e)
+    {
+        if (OfflineMode.IsChecked == true)
+        {
+            VersionStatus.Text = "纯离线模式下不检查在线更新。";
+            return;
+        }
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                "https://api.github.com/repos/HoganLz/ChatLingo/releases?per_page=10");
+            request.Headers.UserAgent.ParseAdd("ChatLingo-Windows/1.0.1");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using HttpResponseMessage response = await updateClient.SendAsync(request, timeout.Token);
+            response.EnsureSuccessStatusCode();
+            using JsonDocument releases = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+            Version current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 1);
+            var latest = releases.RootElement.EnumerateArray()
+                .Select(item => (Tag: item.GetProperty("tag_name").GetString() ?? "", Url: item.GetProperty("html_url").GetString() ?? ""))
+                .Select(item => (item.Tag, item.Url, Parsed: Version.TryParse(item.Tag.TrimStart('v'), out Version? version) ? version : null))
+                .Where(item => item.Parsed != null)
+                .OrderByDescending(item => item.Parsed)
+                .FirstOrDefault();
+            if (latest.Parsed == null || latest.Parsed.CompareTo(current) <= 0)
+            {
+                VersionStatus.Text = "当前已是最新版本。";
+                return;
+            }
+            VersionStatus.Text = $"发现新版本 {latest.Tag}。";
+            if (MessageBox.Show($"发现 ChatLingo {latest.Tag}。现在打开发布页查看安装包吗？", "发现更新",
+                    MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                Process.Start(new ProcessStartInfo(latest.Url) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException or InvalidOperationException)
+        {
+            VersionStatus.Text = $"检查更新失败：{ex.Message}";
+        }
+    }
+
+    private async void TestProviderClicked(object sender, RoutedEventArgs e)
+    {
+        string provider = (Provider.SelectedItem as ComboBoxItem)?.Tag as string ?? "argos";
+        if (provider != "argos" && OfflineMode.IsChecked == true)
+        {
+            ProviderStatus.Text = "纯离线模式会阻止在线引擎测试。";
+            return;
+        }
+        if (provider != "argos" && MessageBox.Show("连接测试会向当前在线引擎发送一条简短测试文本，服务商可能按其规则计费。继续吗？",
+                "测试翻译引擎", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+        TestProviderButton.IsEnabled = false;
+        ProviderStatus.Text = "正在测试…";
+        try
+        {
+            await TranslateTextAsync("Hello, ChatLingo", "en", "zh-CN", providerOverride: provider);
+            double latency = settings.ProviderEwmaLatencyMs.GetValueOrDefault(provider);
+            ProviderStatus.Text = $"连接正常 · 平均响应约 {latency:0} ms";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
+        {
+            ProviderStatus.Text = $"测试失败：{ex.Message}";
+        }
+        finally { TestProviderButton.IsEnabled = true; }
+    }
+
     private async void TranslateVisibleClicked(object sender, RoutedEventArgs e)
     {
         WhatsAppSnapshot snapshot = await Task.Run(whatsApp.Capture);
@@ -258,6 +370,108 @@ public partial class MainWindow : Window
         WhatsAppStatus.Text = translatedCount > 0
             ? $"已翻译 {translatedCount} 条当前可见消息。"
             : "当前没有可翻译的文字消息。";
+    }
+
+    private async void CheckModelsClicked(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(PythonPath.Text))
+        {
+            ModelStatus.Text = "请先填写安装了 argostranslate 的 python.exe 路径。";
+            return;
+        }
+        try
+        {
+            (string output, string errors, int exitCode) = await RunArgosBridgeAsync(["check"]);
+            using JsonDocument response = JsonDocument.Parse(output);
+            JsonElement pairs = response.RootElement.GetProperty("pairs");
+            string selectedPair = (OfflineModel.SelectedItem as ComboBoxItem)?.Tag as string ?? "en|zh";
+            string[] codes = selectedPair.Split('|');
+            bool installed = pairs.EnumerateArray().Any(pair => pair.GetArrayLength() == 2 &&
+                pair[0].GetString() == codes[0] && pair[1].GetString() == codes[1]);
+            ModelStatus.Text = exitCode == 0
+                ? installed ? "所选离线模型已安装。" : "所选离线模型尚未安装。"
+                : $"模型检查失败：{errors}";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
+        {
+            ModelStatus.Text = $"模型检查失败：{ex.Message}";
+        }
+    }
+
+    private async void InstallModelClicked(object sender, RoutedEventArgs e)
+    {
+        if (OfflineMode.IsChecked == true)
+        {
+            ModelStatus.Text = "纯离线模式已阻止网络请求；关闭后才能下载模型。";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(PythonPath.Text))
+        {
+            ModelStatus.Text = "请先填写安装了 argostranslate 的 python.exe 路径。";
+            return;
+        }
+        string selectedPair = (OfflineModel.SelectedItem as ComboBoxItem)?.Tag as string ?? "en|zh";
+        string[] codes = selectedPair.Split('|');
+        if (codes.Length != 2) return;
+        InstallModelButton.IsEnabled = false;
+        try
+        {
+            (string output, string errors, int exitCode) = await RunArgosBridgeAsync(["install", codes[0], codes[1]],
+                stage => ModelStatus.Text = stage);
+            string? error = null;
+            foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                try
+                {
+                    using JsonDocument response = JsonDocument.Parse(line);
+                    if (response.RootElement.TryGetProperty("error", out JsonElement value)) error = value.GetString();
+                }
+                catch (JsonException) { }
+            }
+            ModelStatus.Text = exitCode == 0 && error == null
+                ? "离线模型安装完成。"
+                : $"模型安装失败：{error ?? errors}";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
+        {
+            ModelStatus.Text = $"模型安装失败：{ex.Message}";
+        }
+        finally { InstallModelButton.IsEnabled = true; }
+    }
+
+    private async Task<(string Output, string Errors, int ExitCode)> RunArgosBridgeAsync(string[] arguments, Action<string>? onProgress = null)
+    {
+        string bridge = Path.Combine(AppContext.BaseDirectory, "argos_bridge.py");
+        if (!File.Exists(bridge)) throw new FileNotFoundException("找不到 Argos 桥接脚本。", bridge);
+        var start = new ProcessStartInfo(PythonPath.Text)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+            RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+        };
+        start.ArgumentList.Add(bridge);
+        foreach (string argument in arguments) start.ArgumentList.Add(argument);
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException("无法启动 Argos Python。");
+        var output = new StringBuilder();
+        var errors = new StringBuilder();
+        process.OutputDataReceived += (_, eventArgs) =>
+        {
+            if (eventArgs.Data == null) return;
+            lock (output) output.AppendLine(eventArgs.Data);
+            if (onProgress == null) return;
+            try
+            {
+                using JsonDocument item = JsonDocument.Parse(eventArgs.Data);
+                if (item.RootElement.TryGetProperty("stage", out JsonElement stage))
+                    Dispatcher.Invoke(() => onProgress(stage.GetString() ?? "正在处理离线模型…"));
+            }
+            catch (JsonException) { }
+        };
+        process.ErrorDataReceived += (_, eventArgs) => { if (eventArgs.Data != null) lock (errors) errors.AppendLine(eventArgs.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        await process.WaitForExitAsync();
+        process.WaitForExit();
+        return (output.ToString(), errors.ToString(), process.ExitCode);
     }
 
     // 切换引擎时显示对应的默认服务地址与模型，可自行修改。
@@ -333,18 +547,29 @@ public partial class MainWindow : Window
     }
 
     private async Task<string> TranslateTextAsync(string text, string sourceLanguage, string targetLanguage,
-        TranslationContextItem[]? contextMessages = null, string direction = "incoming")
+        TranslationContextItem[]? contextMessages = null, string direction = "incoming", string? providerOverride = null)
     {
-        string provider = (Provider.SelectedItem as ComboBoxItem)?.Tag as string ?? "argos";
+        SaveProviderSettings(activeProvider);
+        string provider = providerOverride ?? (Provider.SelectedItem as ComboBoxItem)?.Tag as string ?? "argos";
+        string backupProvider = providerOverride == null && AutoSwitchProvider.IsChecked == true ? settings.BackupProvider : "";
+        if (providerOverride == null && AutoSelectFastest.IsChecked == true && !string.IsNullOrEmpty(backupProvider) &&
+            settings.ProviderEwmaLatencyMs.TryGetValue(backupProvider, out double backupLatency) &&
+            (!settings.ProviderEwmaLatencyMs.TryGetValue(provider, out double primaryLatency) || backupLatency < primaryLatency))
+            (provider, backupProvider) = (backupProvider, provider);
         bool offline = OfflineMode.IsChecked == true;
         if (string.IsNullOrWhiteSpace(text)) throw new InvalidOperationException("原文不能为空。");
         if ((offline || provider == "argos") && string.IsNullOrWhiteSpace(PythonPath.Text))
             throw new InvalidOperationException("请配置离线 Python 路径。");
         if (!offline && provider != "argos" && string.IsNullOrWhiteSpace(ApiKey.Password))
             throw new InvalidOperationException("请填写 API Key。");
+        AppSettingsStore.ProviderSettings primaryConfig = settings.GetProviderSettings(provider);
+        string primaryBaseUrl = string.IsNullOrEmpty(primaryConfig.BaseUrl) && provider == activeProvider ? BaseUrl.Text : primaryConfig.BaseUrl;
+        string primaryModel = string.IsNullOrEmpty(primaryConfig.Model) && provider == activeProvider ? Model.Text : primaryConfig.Model;
+        string primaryApiKey = provider == activeProvider ? ApiKey.Password : settings.ReadProviderApiKey(provider);
+        AppSettingsStore.ProviderSettings backupConfig = settings.GetProviderSettings(backupProvider);
         string contextKey = JsonSerializer.Serialize(contextMessages ?? []);
         string cacheKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{provider}|{BaseUrl.Text}|{Model.Text}|{settings.BackupProvider}|{sourceLanguage}|{targetLanguage}|{TranslationStyle.SelectedValue}|{OfflineMode.IsChecked}|{direction}|{contextKey}|{text}")));
+            $"{provider}|{primaryBaseUrl}|{primaryModel}|{backupProvider}|{sourceLanguage}|{targetLanguage}|{TranslationStyle.SelectedValue}|{OfflineMode.IsChecked}|{direction}|{contextKey}|{text}")));
         if (TranslationCache.IsChecked == true && translationCache.TryGetValue(cacheKey, out string? cached)) return cached;
         string worker = Path.Combine(AppContext.BaseDirectory, "ChatLingoSharedCommand.exe");
         if (!File.Exists(worker)) throw new InvalidOperationException("未找到共享翻译核心 ChatLingoSharedCommand.exe。");
@@ -359,7 +584,7 @@ public partial class MainWindow : Window
         string input = JsonSerializer.Serialize(new
         {
             provider,
-            baseURL = BaseUrl.Text, model = Model.Text, apiKey = offline ? "" : ApiKey.Password,
+            baseURL = primaryBaseUrl, model = primaryModel, apiKey = offline ? "" : primaryApiKey,
             text, sourceLanguage = string.IsNullOrWhiteSpace(sourceLanguage) ? null : sourceLanguage,
             targetLanguage, pythonPath = PythonPath.Text,
             bridgePath = Path.Combine(AppContext.BaseDirectory, "argos_bridge.py"),
@@ -368,10 +593,10 @@ public partial class MainWindow : Window
             translationStyle = (TranslationStyle.SelectedItem as ComboBoxItem)?.Tag as string ?? "natural",
             contextMessageCount = (int)ContextCount.Value,
             customGlossary = ParseGlossary(Glossary.Text),
-            backupProvider = string.IsNullOrWhiteSpace(settings.BackupProvider) ? null : settings.BackupProvider,
-            backupBaseURL = settings.GetProviderSettings(settings.BackupProvider).BaseUrl,
-            backupModel = settings.GetProviderSettings(settings.BackupProvider).Model,
-            backupApiKey = settings.ReadProviderApiKey(settings.BackupProvider),
+            backupProvider = string.IsNullOrWhiteSpace(backupProvider) ? null : backupProvider,
+            backupBaseURL = backupConfig.BaseUrl,
+            backupModel = backupConfig.Model,
+            backupApiKey = settings.ReadProviderApiKey(backupProvider),
             direction,
             contextMessages = contextMessages ?? []
         }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
@@ -388,6 +613,15 @@ public partial class MainWindow : Window
         if (root.TryGetProperty("error", out JsonElement error) && error.ValueKind == JsonValueKind.String)
             throw new InvalidOperationException(error.GetString());
         string translated = root.GetProperty("text").GetString() ?? "";
+        if (root.TryGetProperty("provider", out JsonElement usedProvider) && usedProvider.GetString() is string providerId &&
+            root.TryGetProperty("latencyMs", out JsonElement latency) && latency.TryGetDouble(out double latencyMs))
+        {
+            double previous = settings.ProviderEwmaLatencyMs.GetValueOrDefault(providerId, latencyMs);
+            settings.ProviderEwmaLatencyMs[providerId] = previous * 0.7 + latencyMs * 0.3;
+            try { settings.Save(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        SaveTranslationHistory(text, translated, sourceLanguage, targetLanguage);
         if (TranslationCache.IsChecked == true)
         {
             if (translationCache.Count >= 500) translationCache.Clear();
@@ -404,7 +638,7 @@ public partial class MainWindow : Window
     private void SaveSettingsOnChange()
     {
         if (Provider == null || BackupProvider == null || SourceLanguage == null || TargetLanguage == null || IncomingTargetLanguage == null || OutgoingTargetLanguage == null || Glossary == null || OfflineMode == null ||
-            ArgosFallback == null || TranslationCache == null || TranslationStyle == null || ContextCount == null || RequestTimeout == null) return;
+            ArgosFallback == null || AutoSwitchProvider == null || AutoSelectFastest == null || TranslationCache == null || SaveHistory == null || TranslationStyle == null || ContextCount == null || RequestTimeout == null) return;
         settings.Provider = (Provider.SelectedItem as ComboBoxItem)?.Tag as string ?? "argos";
         settings.BackupProvider = (BackupProvider.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         settings.BaseUrl = BaseUrl.Text;
@@ -417,7 +651,10 @@ public partial class MainWindow : Window
         settings.AutoTranslateIncoming = AutoTranslateIncoming.IsChecked == true;
         settings.OfflineMode = OfflineMode.IsChecked == true;
         settings.ArgosFallbackEnabled = ArgosFallback.IsChecked == true;
+        settings.AutoSwitchProviderEnabled = AutoSwitchProvider.IsChecked == true;
+        settings.AutoSelectFastestEnabled = AutoSelectFastest.IsChecked == true;
         settings.TranslationCacheEnabled = TranslationCache.IsChecked == true;
+        settings.SaveHistoryEnabled = SaveHistory.IsChecked == true;
         settings.ContextMessageCount = (int)ContextCount.Value;
         settings.TranslationStyle = (TranslationStyle.SelectedItem as ComboBoxItem)?.Tag as string ?? "natural";
         settings.CustomGlossary = ParseGlossary(Glossary.Text);

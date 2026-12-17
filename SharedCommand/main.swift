@@ -30,6 +30,8 @@ private struct CommandRequest: Decodable {
 private struct CommandResponse: Encodable {
     let text: String?
     let error: String?
+    let provider: String?
+    let latencyMs: Int?
 }
 
 @main
@@ -60,22 +62,27 @@ struct SharedCommand {
                     ((command.argosFallbackEnabled ?? false) ? [.argos] : []))
             var lastError: Error?
             var translatedText: String?
+            var selectedProvider: ProviderIdentifier?
+            var latencyMs: Int?
             for candidate in candidates {
+                let startedAt = DispatchTime.now().uptimeNanoseconds
                 do {
                     let result = try await makeProvider(candidate, command: command, offlineMode: offline).translate(request: request)
                     if case .incomplete(let reason) = TranslationCompletenessValidator.validateTranslation(originalText: command.text, result: result) {
                         throw TranslationError.incompleteTranslation(reason)
                     }
                     translatedText = result.translatedText
+                    selectedProvider = candidate
+                    latencyMs = Int((DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000)
                     break
                 } catch {
                     lastError = error
                 }
             }
             guard let translatedText else { throw lastError ?? TranslationError.providerUnavailable("没有可用的翻译引擎") }
-            response = CommandResponse(text: translatedText, error: nil)
+            response = CommandResponse(text: translatedText, error: nil, provider: selectedProvider?.rawValue, latencyMs: latencyMs)
         } catch {
-            response = CommandResponse(text: nil, error: error.localizedDescription)
+            response = CommandResponse(text: nil, error: error.localizedDescription, provider: nil, latencyMs: nil)
         }
         if let data = try? JSONEncoder().encode(response) {
             FileHandle.standardOutput.write(data)

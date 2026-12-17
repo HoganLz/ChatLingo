@@ -13,6 +13,10 @@ internal sealed class AppSettingsStore
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ChatLingo",
         "settings.json");
+    private static readonly string HistoryPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ChatLingo",
+        "history.dat");
 
     public string Provider { get; set; } = "openai";
     public string BaseUrl { get; set; } = "";
@@ -24,8 +28,12 @@ internal sealed class AppSettingsStore
     public string OutgoingTargetLanguage { get; set; } = "en";
     public string ProtectedApiKey { get; set; } = "";
     public bool AutoTranslateIncoming { get; set; } = true;
+    public bool SaveHistoryEnabled { get; set; }
     public bool OfflineMode { get; set; }
     public bool ArgosFallbackEnabled { get; set; } = true;
+    public bool AutoSelectFastestEnabled { get; set; }
+    public bool AutoSwitchProviderEnabled { get; set; } = true;
+    public Dictionary<string, double> ProviderEwmaLatencyMs { get; set; } = new(StringComparer.Ordinal);
     public bool TranslationCacheEnabled { get; set; } = true;
     public int ContextMessageCount { get; set; } = 3;
     public string TranslationStyle { get; set; } = "natural";
@@ -99,6 +107,37 @@ internal sealed class AppSettingsStore
             : Convert.ToBase64String(Protect(Encoding.UTF8.GetBytes(value)));
     }
 
+    /// <summary>读取当前 Windows 用户加密保存的可选翻译历史。</summary>
+    public List<TranslationHistoryItem> ReadHistory()
+    {
+        if (!File.Exists(HistoryPath)) return [];
+        try
+        {
+            byte[] encrypted = Convert.FromBase64String(File.ReadAllText(HistoryPath));
+            return JsonSerializer.Deserialize<List<TranslationHistoryItem>>(Unprotect(encrypted)) ?? [];
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or CryptographicException or JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>把翻译历史加密后写入本地用户配置目录。</summary>
+    public void WriteHistory(List<TranslationHistoryItem> history)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(HistoryPath)!);
+        string temporaryPath = HistoryPath + ".tmp";
+        string encrypted = Convert.ToBase64String(Protect(JsonSerializer.SerializeToUtf8Bytes(history)));
+        File.WriteAllText(temporaryPath, encrypted, new UTF8Encoding(false));
+        File.Move(temporaryPath, HistoryPath, true);
+    }
+
+    /// <summary>删除加密保存的翻译历史。</summary>
+    public void ClearHistory()
+    {
+        if (File.Exists(HistoryPath)) File.Delete(HistoryPath);
+    }
+
     private static byte[] Protect(byte[] data) => Transform(data, true);
     private static byte[] Unprotect(byte[] data) => Transform(data, false);
 
@@ -133,6 +172,9 @@ internal sealed class AppSettingsStore
         public string PythonPath { get; set; } = "";
         public string ProtectedApiKey { get; set; } = "";
     }
+
+    internal sealed record TranslationHistoryItem(DateTime TranslatedAt, string SourceLanguage,
+        string TargetLanguage, string SourceText, string TranslatedText);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DataBlob(int size, IntPtr data)

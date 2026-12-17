@@ -2,20 +2,31 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="18">
       <TextBlock Text="ChatLingo 翻译" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,12" />
+      <WrapPanel Margin="0,0,0,8"><TextBlock x:Name="VersionStatus" VerticalAlignment="Center" Margin="0,0,8,0"/><Button Content="检查更新" Click="CheckUpdatesClicked" Height="26"/></WrapPanel>
       <TextBlock Text="翻译引擎" />
       <ComboBox x:Name="Provider" SelectedIndex="1" SelectionChanged="ProviderChanged" Margin="0,4,0,8">
         <ComboBoxItem Content="Argos Translate（离线）" Tag="argos"/><ComboBoxItem Content="OpenAI / 兼容服务" Tag="openai"/><ComboBoxItem Content="Gemini" Tag="gemini"/><ComboBoxItem Content="Claude" Tag="claude"/><ComboBoxItem Content="DeepL" Tag="deepl"/>
       </ComboBox>
       <WrapPanel Margin="0,0,0,8"><TextBlock Text="备用在线引擎" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="BackupProvider" Width="210" SelectionChanged="SettingsChanged"><ComboBoxItem Content="不启用" Tag=""/><ComboBoxItem Content="OpenAI / 兼容服务" Tag="openai"/><ComboBoxItem Content="Gemini" Tag="gemini"/><ComboBoxItem Content="Claude" Tag="claude"/><ComboBoxItem Content="DeepL" Tag="deepl"/></ComboBox></WrapPanel>
       <TextBlock Text="离线 Python 路径（选择 Argos 时填写）"/><TextBox x:Name="PythonPath" TextChanged="SettingsChanged" Margin="0,4,0,8"/>
+      <GroupBox Header="Argos 离线模型" Margin="0,0,0,8"><StackPanel Margin="8">
+        <ComboBox x:Name="OfflineModel" Margin="0,0,0,6"><ComboBoxItem Content="英语 → 简体中文" Tag="en|zh"/><ComboBoxItem Content="简体中文 → 英语" Tag="zh|en"/><ComboBoxItem Content="日语 → 英语" Tag="ja|en"/><ComboBoxItem Content="英语 → 日语" Tag="en|ja"/><ComboBoxItem Content="韩语 → 英语" Tag="ko|en"/><ComboBoxItem Content="英语 → 韩语" Tag="en|ko"/></ComboBox>
+        <WrapPanel><Button Content="检查本地模型" Click="CheckModelsClicked" Height="28" Margin="0,0,8,0"/><Button x:Name="InstallModelButton" Content="下载并安装所选模型" Click="InstallModelClicked" Height="28"/></WrapPanel>
+        <TextBlock x:Name="ModelStatus" TextWrapping="Wrap" Margin="0,6,0,0"/>
+      </StackPanel></GroupBox>
       <TextBlock Text="服务地址"/><TextBox x:Name="BaseUrl" TextChanged="SettingsChanged" Margin="0,4,0,8"/>
       <TextBlock Text="模型"/><TextBox x:Name="Model" TextChanged="SettingsChanged" Margin="0,4,0,8"/>
       <TextBlock Text="API Key（使用 Windows 用户加密保存）"/><PasswordBox x:Name="ApiKey" PasswordChanged="SettingsChanged" Margin="0,4,0,8"/>
+      <WrapPanel Margin="0,0,0,8"><Button x:Name="TestProviderButton" Content="测试当前引擎连接" Click="TestProviderClicked" Height="27" Margin="0,0,8,0"/><TextBlock x:Name="ProviderStatus" VerticalAlignment="Center" TextWrapping="Wrap"/></WrapPanel>
       <WrapPanel Margin="0,0,0,8"><TextBlock Text="原文语言" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="SourceLanguage" Width="130" SelectionChanged="SettingsChanged" Margin="0,0,16,0"/><TextBlock Text="目标语言" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="TargetLanguage" Width="130" SelectionChanged="SettingsChanged"/></WrapPanel>
       <GroupBox Header="翻译偏好" Margin="0,0,0,8"><StackPanel Margin="8">
         <CheckBox x:Name="OfflineMode" Content="纯离线模式（阻止所有在线请求）" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
         <CheckBox x:Name="ArgosFallback" Content="在线翻译失败时使用 Argos 离线兜底" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
+        <CheckBox x:Name="AutoSwitchProvider" Content="主引擎失败时自动切换备用引擎" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
+        <CheckBox x:Name="AutoSelectFastest" Content="按历史响应时间优先选择更快的主备引擎" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
         <CheckBox x:Name="TranslationCache" Content="启用内存翻译缓存（关闭应用后清除）" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
+        <CheckBox x:Name="SaveHistory" Content="加密保存本地翻译历史（默认关闭）" Checked="SettingsChanged" Unchecked="SettingsChanged" Margin="0,0,0,6"/>
+        <WrapPanel Margin="0,0,0,6"><Button Content="查看历史" Click="ShowHistoryClicked" Height="26" Margin="0,0,8,0"/><Button Content="清空历史" Click="ClearHistoryClicked" Height="26"/></WrapPanel>
         <WrapPanel Margin="0,0,0,6"><TextBlock Text="翻译风格" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="TranslationStyle" Width="160" SelectionChanged="SettingsChanged"><ComboBoxItem Content="自然适配" Tag="natural"/><ComboBoxItem Content="商务专业" Tag="business"/><ComboBoxItem Content="技术研发" Tag="technical"/><ComboBoxItem Content="日常口语" Tag="casual"/></ComboBox></WrapPanel>
         <TextBlock x:Name="ContextCountLabel"/><Slider x:Name="ContextCount" Minimum="0" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="SettingsChanged"/>
         <TextBlock x:Name="TimeoutLabel"/><Slider x:Name="RequestTimeout" Minimum="1" Maximum="12" TickFrequency="0.5" IsSnapToTickEnabled="True" ValueChanged="SettingsChanged"/>

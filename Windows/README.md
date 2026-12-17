@@ -1,10 +1,10 @@
-# Windows 客户端开发说明
+# Windows 客户端说明
 
 Windows 客户端与 macOS 共用 `ChatLingoShared` 翻译提示词、Provider 和完整性校验。当前界面提供 OpenAI 兼容服务、Gemini、Claude、DeepL 和 Argos；各 Provider 的地址、模型、API Key 分别保存，密钥使用当前 Windows 用户的 DPAPI 加密。支持主引擎、一个备用在线引擎、失败时 Argos 兜底、纯离线开关、请求超时、翻译风格、术语表、可见消息上下文、内存缓存，以及收件/草稿独立目标语言。
 
-WhatsApp 功能包括轮询当前窗口、方向可靠时自动翻译新收到的消息、手动翻译当前可见消息、消息附近浮窗、Ctrl+Alt+T 草稿翻译预览，以及确认后写回输入框或剪贴板。确认操作不会发送消息。API Key 和正文通过子进程标准输入传给共享翻译核心，不进入命令行参数或配置文件。在线 Provider 会收到待翻译正文及用户启用的有限上下文；纯离线模式只调用 Argos。
+WhatsApp 功能包括轮询当前窗口、方向可靠时自动翻译新收到的消息、手动翻译当前可见消息、消息附近浮窗、Ctrl+Alt+T 草稿翻译预览，以及确认后写回输入框或剪贴板。确认操作不会发送消息。API Key 和正文通过子进程标准输入传给共享翻译核心，不进入命令行参数或配置文件。在线 Provider 会收到待翻译正文及用户启用的有限上下文；纯离线模式只调用 Argos。设置还包括主备引擎失败切换、基于本机历史耗时的最快引擎选择、Argos 模型检查与下载、可选加密翻译历史、Provider 连接测试和 GitHub 版本检查。
 
-Windows UI Automation 与 macOS Accessibility 的节点结构不同。当前方向判断基于消息在窗口中的左右位置；无法识别两侧消息时会停止自动翻译。草稿写回需要 WhatsApp 暴露可写的 ValuePattern，失败时保留原草稿并可改用剪贴板。Windows 真机上的消息分类、图片说明节点、浮窗避让、热键、安装后运行和离线 Python/模型仍需验证。Windows 尚未实现 macOS 的系统翻译框架、离线模型图形化下载、Provider 健康度/最快引擎选择、持久翻译历史及自动更新检查，因此目前是核心流程对齐，尚非所有功能完全等同。
+Windows 使用 Argos 离线引擎对应 macOS 的本地翻译能力；Apple Translation Framework 只存在于 macOS，Windows 无法调用该系统框架。Windows UI Automation 与 macOS Accessibility 的节点结构不同，方向判断基于消息在窗口中的左右位置；无法识别两侧消息时会停止自动翻译。草稿写回需要 WhatsApp 暴露可写的 ValuePattern，失败时保留原草稿并可改用剪贴板。Windows UI 自动化、真实 WhatsApp 消息分类、图片说明节点、浮窗避让、热键、安装后运行和本地模型环境仍需在 Windows 桌面实测；当前环境完成了 Windows x64 云构建和安装包生成，没有可供实际桌面验证的 Windows WhatsApp。
 
 ## 构建
 
@@ -18,7 +18,7 @@ Windows UI Automation 与 macOS Accessibility 的节点结构不同。当前方�
 
 ## 离线翻译
 
-在使用 Argos 的 Python 环境中安装 `argostranslate` 和所需语言模型，在客户端选择 Argos 后填写该环境的 `python.exe` 完整路径。客户端使用构建输出中附带的 `argos_bridge.py`，不会自动下载安装 Python 或模型。离线模式无需 API Key，也不会发起在线翻译请求；Windows 真机上的 Python 依赖和模型尚未验证。
+在安装了 `argostranslate` 的 Python 环境中，选择 Argos 模型语言对并点击“下载并安装所选模型”，可在客户端检查模型和查看安装进度。客户端使用构建输出中附带的 `argos_bridge.py`，不会自动安装 Python 或 `argostranslate` 依赖；首次下载模型需要联网。纯离线模式下不会发起翻译、模型下载或在线更新请求。Windows 真机上的 Python 依赖和模型仍需验证。
 
 ## 检查 WhatsApp 可访问性
 
