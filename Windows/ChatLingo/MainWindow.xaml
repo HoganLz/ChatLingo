@@ -19,6 +19,7 @@
       <TextBlock Text="WhatsApp 自动翻译" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
       <CheckBox x:Name="AutoTranslateIncoming" Content="自动翻译收到的消息" IsChecked="True" Margin="0,0,0,6"/>
       <TextBlock x:Name="WhatsAppStatus" Text="正在检测 WhatsApp…" TextWrapping="Wrap" Margin="0,0,0,8"/>
+      <Button Content="翻译当前可见消息" Click="TranslateVisibleClicked" Height="30" Margin="0,0,0,8"/>
       <Button Content="翻译当前草稿…" Click="TranslateDraftClicked" Height="30"/>
       <TextBlock Text="草稿只会先显示预览；确认后才写回 WhatsApp，不会自动发送。"
                  TextWrapping="Wrap" FontSize="11" Foreground="DimGray" Margin="0,5,0,8"/>

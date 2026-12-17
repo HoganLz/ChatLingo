@@ -1,6 +1,6 @@
 # ChatLingo — 跨平台翻译助手
 
-ChatLingo 支持 macOS 和 Windows，共用翻译核心。macOS 客户端支持 WhatsApp 聊天辅助翻译；Windows 客户端目前支持手动输入翻译和复制译文，WhatsApp 自动读取及草稿写入尚未实现。
+ChatLingo 支持 macOS 和 Windows，共用翻译核心。Windows 客户端正在补齐 WhatsApp 消息监控、消息旁译文和草稿翻译等功能；Windows 功能状态和限制详见 [Windows 说明](Windows/README.md)。
 
 macOS 客户端使用 SwiftUI、AppKit 和 macOS Accessibility API，支持 Intel `x86_64`；Windows 客户端的构建、离线翻译和功能限制详见 [Windows 说明](Windows/README.md)。
 

@@ -22,7 +22,7 @@ internal sealed class WhatsAppAutomation
 
             var texts = new List<(string Text, Rect Bounds)>();
             var editors = new List<(AutomationElement Element, Rect Bounds)>();
-            AutomationElementCollection nodes = window.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+            AutomationElementCollection nodes = window.FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition);
             int limit = Math.Min(nodes.Count, MaximumNodes);
             string? composer = null;
             for (int i = 0; i < limit; i++)
@@ -125,7 +125,7 @@ internal sealed class WhatsAppAutomation
 
     private static AutomationElement? FindWhatsAppWindow()
     {
-        AutomationElementCollection windows = AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition);
+        AutomationElementCollection windows = AutomationElement.RootElement.FindAll(TreeScope.Children, System.Windows.Automation.Condition.TrueCondition);
         foreach (AutomationElement window in windows)
         {
             try

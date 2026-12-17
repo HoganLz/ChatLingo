@@ -1,8 +1,8 @@
 # Windows 客户端开发说明
 
-当前 Windows 客户端提供手动输入、在线或 Argos 离线翻译和复制译文；翻译请求、提示词、引擎适配和完整性检查使用同一个 `ChatLingoShared` Swift 模块。API Key 和文本只通过子进程标准输入传递，不写入命令行参数或配置文件；关闭客户端后需重新输入密钥。在线翻译会把输入文本发送到所配置的翻译服务。
+当前 Windows 客户端提供手动翻译、WhatsApp 可访问性树轮询、收到消息自动翻译、消息附近译文浮窗、可见消息手动翻译，以及草稿翻译预览和确认写回。快捷键为 Ctrl+Alt+T。翻译请求和引擎适配使用同一个 `ChatLingoShared` Swift 模块。API Key 通过当前 Windows 用户的 DPAPI 加密保存在本地；正文只通过子进程标准输入传递，不写入命令行参数或配置文件。在线翻译会把输入文本发送到所配置的翻译服务。
 
-Windows 客户端尚未实现 WhatsApp 消息监听、草稿写入、自动发送拦截及持久设置；Windows 安装包已通过云端构建和模拟检查，但尚未完成 Windows 桌面真机验证。请勿将它视为与 macOS 功能对等或可直接发布的版本。
+WhatsApp 自动化依赖 Windows WhatsApp 的 UI Automation 节点。客户端无法可靠判断消息左右方向时会停止自动翻译；草稿写回需要输入框提供可写的 ValuePattern，未能验证时保留原草稿。Windows 真机上的消息分类、浮窗避让、快捷键和安装后运行仍需验证，当前 Windows 包尚未达到 macOS 功能对等。
 
 ## 构建
 

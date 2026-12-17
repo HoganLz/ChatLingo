@@ -101,8 +101,8 @@ public partial class MainWindow : Window
                 try
                 {
                     string translated = await TranslateTextAsync(messageText,
-                        (SourceLanguage.SelectedItem as LanguageOption)?.Code ?? "en",
-                        (TargetLanguage.SelectedItem as LanguageOption)?.Code ?? "zh-CN");
+                        SourceLanguage.SelectedItem is LanguageOption source ? source.Code : "en",
+                        TargetLanguage.SelectedItem is LanguageOption target ? target.Code : "zh-CN");
                     TranslationOverlayWindow overlay = new(translated, message.Bounds,
                         snapshot.Messages.Select(item => item.Bounds).ToArray(), "自动翻译");
                     overlay.Show();
@@ -138,8 +138,8 @@ public partial class MainWindow : Window
         {
             string source = snapshot.ComposerText.Trim();
             string translated = await TranslateTextAsync(source,
-                (SourceLanguage.SelectedItem as LanguageOption)?.Code ?? "en",
-                (TargetLanguage.SelectedItem as LanguageOption)?.Code ?? "zh-CN");
+                SourceLanguage.SelectedItem is LanguageOption sourceLanguage ? sourceLanguage.Code : "en",
+                TargetLanguage.SelectedItem is LanguageOption targetLanguage ? targetLanguage.Code : "zh-CN");
             MessageBoxResult choice = MessageBox.Show(
                 $"原文：\n{source}\n\n译文：\n{translated}\n\n确认后只会替换 WhatsApp 输入框，不会发送消息。",
                 "确认草稿译文", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -152,6 +152,41 @@ public partial class MainWindow : Window
         {
             WhatsAppStatus.Text = $"草稿翻译失败：{ex.Message}";
         }
+    }
+
+    private async void TranslateVisibleClicked(object sender, RoutedEventArgs e)
+    {
+        WhatsAppSnapshot snapshot = await Task.Run(whatsApp.Capture);
+        if (!snapshot.IsRunning || snapshot.Messages.Count == 0)
+        {
+            WhatsAppStatus.Text = snapshot.Status;
+            return;
+        }
+        string sourceLanguage = SourceLanguage.SelectedItem is LanguageOption sourceLanguageOption ? sourceLanguageOption.Code : "en";
+        string targetLanguage = TargetLanguage.SelectedItem is LanguageOption targetLanguageOption ? targetLanguageOption.Code : "zh-CN";
+        Rect[] messageFrames = snapshot.Messages.Select(item => item.Bounds).ToArray();
+        int translatedCount = 0;
+        foreach (VisibleWhatsAppMessage message in snapshot.Messages)
+        {
+            string text = message.Text.Trim();
+            if (text.Length < 2) continue;
+            try
+            {
+                string translated = await TranslateTextAsync(text, sourceLanguage, targetLanguage);
+                TranslationOverlayWindow overlay = new(translated, message.Bounds, messageFrames, "手动翻译");
+                overlay.Show();
+                translationOverlays.Add(overlay);
+                translatedCount++;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
+            {
+                WhatsAppStatus.Text = $"翻译中断：{ex.Message}";
+                return;
+            }
+        }
+        WhatsAppStatus.Text = translatedCount > 0
+            ? $"已翻译 {translatedCount} 条当前可见消息。"
+            : "当前没有可翻译的文字消息。";
     }
 
     // 切换引擎时显示对应的默认服务地址与模型，可自行修改。
@@ -191,8 +226,8 @@ public partial class MainWindow : Window
         try
         {
             ResultText.Text = await TranslateTextAsync(SourceText.Text,
-                (SourceLanguage.SelectedItem as LanguageOption)?.Code ?? "en",
-                (TargetLanguage.SelectedItem as LanguageOption)?.Code ?? "zh-CN");
+                SourceLanguage.SelectedItem is LanguageOption sourceLanguage ? sourceLanguage.Code : "en",
+                TargetLanguage.SelectedItem is LanguageOption targetLanguage ? targetLanguage.Code : "zh-CN");
             Status.Text = "翻译完成。";
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
@@ -252,8 +287,8 @@ public partial class MainWindow : Window
         settings.BaseUrl = BaseUrl.Text;
         settings.Model = Model.Text;
         settings.PythonPath = PythonPath.Text;
-        settings.SourceLanguage = (SourceLanguage.SelectedItem as LanguageOption)?.Code ?? "en";
-        settings.TargetLanguage = (TargetLanguage.SelectedItem as LanguageOption)?.Code ?? "zh-CN";
+        settings.SourceLanguage = SourceLanguage.SelectedItem is LanguageOption sourceLanguage ? sourceLanguage.Code : "en";
+        settings.TargetLanguage = TargetLanguage.SelectedItem is LanguageOption targetLanguage ? targetLanguage.Code : "zh-CN";
         settings.SetApiKey(ApiKey.Password);
         try { settings.Save(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
