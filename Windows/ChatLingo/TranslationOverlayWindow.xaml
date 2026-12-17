@@ -1,0 +1,15 @@
+<Window x:Class="ChatLingo.TranslationOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        Topmost="True" AllowsTransparency="True" Background="Transparent"
+        SizeToContent="WidthAndHeight">
+  <Border Background="#F0EAF6EC" BorderBrush="#A8B8C4" BorderThickness="1"
+          CornerRadius="10" Padding="10" MaxWidth="460">
+    <StackPanel>
+      <TextBlock x:Name="TranslationText" TextWrapping="Wrap" FontSize="14" Foreground="#18251D"/>
+      <TextBlock x:Name="DirectionText" HorizontalAlignment="Right" FontSize="10"
+                 Foreground="#4B795B" Margin="0,4,0,0"/>
+    </StackPanel>
+  </Border>
+</Window>

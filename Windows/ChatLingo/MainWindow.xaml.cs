@@ -4,15 +4,31 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace ChatLingo;
 
 public partial class MainWindow : Window
 {
+    private const int DraftHotkeyId = 0x434C;
+    private const int WmHotkey = 0x0312;
+    private const uint ModAlt = 0x0001;
+    private const uint ModControl = 0x0002;
+    private const uint ModNoRepeat = 0x4000;
     private readonly record struct LanguageOption(string Code, string Label)
     {
         public override string ToString() => Label;
     }
+
+    private readonly AppSettingsStore settings = AppSettingsStore.Load();
+    private readonly WhatsAppAutomation whatsApp = new();
+    private readonly DispatcherTimer monitorTimer = new() { Interval = TimeSpan.FromMilliseconds(1200) };
+    private readonly HashSet<string> translatedMessages = [];
+    private readonly List<TranslationOverlayWindow> translationOverlays = [];
+    private bool polling;
+    private HwndSource? windowSource;
 
     public MainWindow()
     {
@@ -20,15 +36,132 @@ public partial class MainWindow : Window
         LanguageOption[] languages = [new("en", "英语"), new("zh-CN", "简体中文"), new("ja", "日语"), new("ko", "韩语"), new("si", "僧伽罗语"), new("ta", "泰米尔语")];
         SourceLanguage.ItemsSource = languages;
         TargetLanguage.ItemsSource = languages;
-        SourceLanguage.SelectedIndex = 0;
-        TargetLanguage.SelectedIndex = 1;
-        SetProviderDefaults();
+        SourceLanguage.SelectedValuePath = nameof(LanguageOption.Code);
+        TargetLanguage.SelectedValuePath = nameof(LanguageOption.Code);
+        Provider.SelectedValuePath = "Tag";
+        SourceLanguage.SelectedValue = settings.SourceLanguage;
+        TargetLanguage.SelectedValue = settings.TargetLanguage;
+        Provider.SelectedValue = settings.Provider;
+        BaseUrl.Text = settings.BaseUrl;
+        Model.Text = settings.Model;
+        PythonPath.Text = settings.PythonPath;
+        ApiKey.Password = settings.ReadApiKey();
+        if (Provider.SelectedItem == null) Provider.SelectedIndex = 0;
+        if (SourceLanguage.SelectedItem == null) SourceLanguage.SelectedIndex = 0;
+        if (TargetLanguage.SelectedItem == null) TargetLanguage.SelectedIndex = 1;
+        if (string.IsNullOrEmpty(BaseUrl.Text) && string.IsNullOrEmpty(Model.Text)) SetProviderDefaults();
+        SaveSettingsOnChange();
+        monitorTimer.Tick += MonitorWhatsApp;
+    }
+
+    private void WindowLoaded(object sender, RoutedEventArgs e)
+    {
+        monitorTimer.Start();
+        windowSource = (HwndSource?)PresentationSource.FromVisual(this);
+        windowSource?.AddHook(WindowMessage);
+        if (!RegisterHotKey(new System.Windows.Interop.WindowInteropHelper(this).Handle,
+                DraftHotkeyId, ModAlt | ModControl | ModNoRepeat, 0x54))
+            WhatsAppStatus.Text = "快捷键 Ctrl+Alt+T 被其他程序占用；仍可点击“翻译当前草稿”。";
+    }
+
+    private void WindowClosed(object? sender, EventArgs e)
+    {
+        monitorTimer.Stop();
+        IntPtr handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        UnregisterHotKey(handle, DraftHotkeyId);
+        windowSource?.RemoveHook(WindowMessage);
+        foreach (Window overlay in translationOverlays.ToArray()) overlay.Close();
+    }
+
+    private IntPtr WindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == WmHotkey && wParam.ToInt32() == DraftHotkeyId)
+        {
+            handled = true;
+            TranslateDraftClicked(this, new RoutedEventArgs());
+        }
+        return IntPtr.Zero;
+    }
+
+    private async void MonitorWhatsApp(object? sender, EventArgs e)
+    {
+        if (polling) return;
+        polling = true;
+        try
+        {
+            WhatsAppSnapshot snapshot = await Task.Run(whatsApp.Capture);
+            WhatsAppStatus.Text = snapshot.Status;
+            if (!snapshot.IsRunning || !snapshot.DirectionReliable || AutoTranslateIncoming.IsChecked != true) return;
+            foreach (VisibleWhatsAppMessage message in snapshot.Messages.Where(item => item.IsIncoming))
+            {
+                string messageText = message.Text.Trim();
+                if (messageText.Length < 2) continue;
+                string key = $"{messageText}|{Math.Round(message.Bounds.Left / 8)}|{Math.Round(message.Bounds.Top / 8)}";
+                if (!translatedMessages.Add(key)) continue;
+                try
+                {
+                    string translated = await TranslateTextAsync(messageText,
+                        (SourceLanguage.SelectedItem as LanguageOption)?.Code ?? "en",
+                        (TargetLanguage.SelectedItem as LanguageOption)?.Code ?? "zh-CN");
+                    TranslationOverlayWindow overlay = new(translated, message.Bounds,
+                        snapshot.Messages.Select(item => item.Bounds).ToArray(), "自动翻译");
+                    overlay.Show();
+                    translationOverlays.Add(overlay);
+                    if (translationOverlays.Count > 30)
+                    {
+                        translationOverlays[0].Close();
+                        translationOverlays.RemoveAt(0);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
+                {
+                    WhatsAppStatus.Text = $"自动翻译失败：{ex.Message}";
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException)
+        {
+            WhatsAppStatus.Text = "WhatsApp 界面暂时不可读，自动翻译已暂停。";
+        }
+        finally { polling = false; }
+    }
+
+    private async void TranslateDraftClicked(object sender, RoutedEventArgs e)
+    {
+        WhatsAppSnapshot snapshot = await Task.Run(whatsApp.Capture);
+        if (!snapshot.IsRunning || string.IsNullOrWhiteSpace(snapshot.ComposerText))
+        {
+            WhatsAppStatus.Text = "没有读取到 WhatsApp 输入框草稿。";
+            return;
+        }
+        try
+        {
+            string source = snapshot.ComposerText.Trim();
+            string translated = await TranslateTextAsync(source,
+                (SourceLanguage.SelectedItem as LanguageOption)?.Code ?? "en",
+                (TargetLanguage.SelectedItem as LanguageOption)?.Code ?? "zh-CN");
+            MessageBoxResult choice = MessageBox.Show(
+                $"原文：\n{source}\n\n译文：\n{translated}\n\n确认后只会替换 WhatsApp 输入框，不会发送消息。",
+                "确认草稿译文", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (choice == MessageBoxResult.Yes)
+                WhatsAppStatus.Text = whatsApp.ReplaceComposer(translated)
+                    ? "已将译文写回输入框；消息尚未发送。"
+                    : "无法安全写回输入框，原草稿保持不变。";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
+        {
+            WhatsAppStatus.Text = $"草稿翻译失败：{ex.Message}";
+        }
     }
 
     // 切换引擎时显示对应的默认服务地址与模型，可自行修改。
     private void ProviderChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (BaseUrl != null && Model != null && PythonPath != null && ApiKey != null) SetProviderDefaults();
+        if (BaseUrl != null && Model != null && PythonPath != null && ApiKey != null)
+        {
+            if (string.IsNullOrEmpty(BaseUrl.Text) && string.IsNullOrEmpty(Model.Text)) SetProviderDefaults();
+            SaveSettingsOnChange();
+        }
     }
 
     private void SetProviderDefaults()
@@ -39,6 +172,7 @@ public partial class MainWindow : Window
         BaseUrl.IsEnabled = !offline;
         Model.IsEnabled = !offline;
         ApiKey.IsEnabled = !offline;
+        if (!string.IsNullOrWhiteSpace(BaseUrl.Text) || !string.IsNullOrWhiteSpace(Model.Text)) return;
         (BaseUrl.Text, Model.Text) = provider switch
         {
             "argos" => ("", ""),
@@ -52,39 +186,13 @@ public partial class MainWindow : Window
     // 密钥和正文通过匿名管道传入翻译核心，不进入命令行参数。
     private async void TranslateClicked(object sender, RoutedEventArgs e)
     {
-        if (SourceLanguage.SelectedItem is not LanguageOption source || TargetLanguage.SelectedItem is not LanguageOption target) return;
-        bool offline = (Provider.SelectedItem as ComboBoxItem)?.Tag as string == "argos";
-        if (string.IsNullOrWhiteSpace(SourceText.Text) || (offline ? string.IsNullOrWhiteSpace(PythonPath.Text) : string.IsNullOrWhiteSpace(ApiKey.Password)))
-        {
-            Status.Text = offline ? "请输入原文和离线 Python 路径。" : "请输入原文和 API Key。";
-            return;
-        }
-        string worker = Path.Combine(AppContext.BaseDirectory, "ChatLingoSharedCommand.exe");
-        if (!File.Exists(worker))
-        {
-            Status.Text = "未找到共享翻译核心，请先构建并将 ChatLingoSharedCommand.exe 放到程序目录。";
-            return;
-        }
         TranslateButton.IsEnabled = false;
         Status.Text = "正在翻译…";
         try
         {
-            var start = new ProcessStartInfo(worker) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动翻译核心。");
-            string input = JsonSerializer.Serialize(new { provider = (Provider.SelectedItem as ComboBoxItem)?.Tag as string, baseURL = BaseUrl.Text, model = Model.Text, apiKey = offline ? "" : ApiKey.Password, text = SourceText.Text, sourceLanguage = source.Code, targetLanguage = target.Code, pythonPath = PythonPath.Text, bridgePath = Path.Combine(AppContext.BaseDirectory, "argos_bridge.py") });
-            await process.StandardInput.WriteAsync(input);
-            process.StandardInput.Close();
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            var errorTask = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            string output = await outputTask;
-            string errors = await errorTask;
-            if (process.ExitCode != 0) throw new InvalidOperationException($"翻译核心启动失败：{errors}");
-            using JsonDocument document = JsonDocument.Parse(output);
-            var root = document.RootElement;
-            if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
-                throw new InvalidOperationException(error.GetString());
-            ResultText.Text = root.GetProperty("text").GetString() ?? "";
+            ResultText.Text = await TranslateTextAsync(SourceText.Text,
+                (SourceLanguage.SelectedItem as LanguageOption)?.Code ?? "en",
+                (TargetLanguage.SelectedItem as LanguageOption)?.Code ?? "zh-CN");
             Status.Text = "翻译完成。";
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or System.ComponentModel.Win32Exception)
@@ -94,8 +202,73 @@ public partial class MainWindow : Window
         finally { TranslateButton.IsEnabled = true; }
     }
 
+    private async Task<string> TranslateTextAsync(string text, string sourceLanguage, string targetLanguage)
+    {
+        bool offline = (Provider.SelectedItem as ComboBoxItem)?.Tag as string == "argos";
+        if (string.IsNullOrWhiteSpace(text)) throw new InvalidOperationException("原文不能为空。");
+        if (offline ? string.IsNullOrWhiteSpace(PythonPath.Text) : string.IsNullOrWhiteSpace(ApiKey.Password))
+            throw new InvalidOperationException(offline ? "请配置离线 Python 路径。" : "请填写 API Key。");
+        string worker = Path.Combine(AppContext.BaseDirectory, "ChatLingoSharedCommand.exe");
+        if (!File.Exists(worker)) throw new InvalidOperationException("未找到共享翻译核心 ChatLingoSharedCommand.exe。");
+        var start = new ProcessStartInfo(worker)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动翻译核心。");
+        string input = JsonSerializer.Serialize(new
+        {
+            provider = (Provider.SelectedItem as ComboBoxItem)?.Tag as string,
+            baseURL = BaseUrl.Text, model = Model.Text, apiKey = offline ? "" : ApiKey.Password,
+            text, sourceLanguage, targetLanguage, pythonPath = PythonPath.Text,
+            bridgePath = Path.Combine(AppContext.BaseDirectory, "argos_bridge.py")
+        });
+        await process.StandardInput.WriteAsync(input);
+        process.StandardInput.Close();
+        Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> errorTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        string output = await outputTask;
+        string errors = await errorTask;
+        if (process.ExitCode != 0) throw new InvalidOperationException($"翻译核心启动失败：{errors}");
+        using JsonDocument document = JsonDocument.Parse(output);
+        JsonElement root = document.RootElement;
+        if (root.TryGetProperty("error", out JsonElement error) && error.ValueKind == JsonValueKind.String)
+            throw new InvalidOperationException(error.GetString());
+        return root.GetProperty("text").GetString() ?? "";
+    }
+
     private void CopyClicked(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrEmpty(ResultText.Text)) Clipboard.SetText(ResultText.Text);
     }
+
+    private void SaveSettingsOnChange()
+    {
+        if (Provider == null || SourceLanguage == null || TargetLanguage == null) return;
+        settings.Provider = (Provider.SelectedItem as ComboBoxItem)?.Tag as string ?? "argos";
+        settings.BaseUrl = BaseUrl.Text;
+        settings.Model = Model.Text;
+        settings.PythonPath = PythonPath.Text;
+        settings.SourceLanguage = (SourceLanguage.SelectedItem as LanguageOption)?.Code ?? "en";
+        settings.TargetLanguage = (TargetLanguage.SelectedItem as LanguageOption)?.Code ?? "zh-CN";
+        settings.SetApiKey(ApiKey.Password);
+        try { settings.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status.Text = $"设置保存失败：{ex.Message}";
+        }
+    }
+
+    private void SettingsChanged(object sender, RoutedEventArgs e) => SaveSettingsOnChange();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint virtualKey);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool UnregisterHotKey(IntPtr window, int id);
 }
