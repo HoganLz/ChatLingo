@@ -555,6 +555,17 @@ struct ChatLingoSelfTest {
         check(r1.isEmpty && r2.count == 1 && r2[0].direction == .outgoing && r3.isEmpty,
               "Transient .unknown direction retries cleanly once .outgoing stabilizes without duplicate translation")
 
+        let recoveredMon = IncomingMessageMonitor(
+            inspector: WhatsAppInspector(),
+            translationService: TranslationService(settingsProvider: { AppSettings() }),
+            sqliteStore: SQLiteStore(),
+            settingsProvider: { AppSettings() }
+        )
+        let paused = recoveredMon.processBidirectionalSnapshotMessages(conversationID: "conv-retry", contactName: "R", messages: [mOut], directionReliable: false)
+        let recovered = recoveredMon.processBidirectionalSnapshotMessages(conversationID: "conv-retry", contactName: "R", messages: [mOut], directionReliable: true)
+        check(paused.isEmpty && recovered.count == 1,
+              "Direction becoming reliable does not lose messages observed during the pause")
+
         // Trailing quoted-message metadata stripping (Mac Catalyst group reply AXDescription)
         let qGroupDesc = "可能是imin发来的消息, Okay, I understand., 10:40, 在Dialog +Cybergate AI agent收到, 引用消息, We have transcribe service to generate transcript."
         let qParsed = WhatsAppInspector.parseMessageBubbleDescription(qGroupDesc)

@@ -164,6 +164,9 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
     private var lastContactName: String?
     /// Lightweight geometry signature to coalesce unchanged 180ms layout polls and duplicate AX notifications.
     private var lastLayoutSignature: String = ""
+    /// 自动重试暂时失败的消息，避免持续失败时频繁请求在线服务。
+    private var retryAfterByMessage: [String: Date] = [:]
+    private var translationFailureCounts: [String: Int] = [:]
 
     public var onTranslationProduced: (@Sendable (TranslationDisplayItem) -> Void)?
     /// Fired when a conversation switch occurs so the overlay immediately hides old cards & bumps generation.
@@ -224,6 +227,12 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
                 seen.remove(key)
             }
             seenFingerprintsByConversation[old] = seen
+            for key in cancelledKeys {
+                let parts = key.components(separatedBy: "::")
+                if parts.count >= 2 {
+                    pipeline.updateStatus(conversationID: old, messageID: parts[1], status: .failed)
+                }
+            }
         }
         generationLock.unlock()
 
@@ -458,11 +467,6 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
 
         // Safety gate: if direction cannot be reliably distinguished, never auto-translate
         guard directionReliable else {
-            var seen = seenFingerprintsByConversation[conversationID] ?? []
-            for msg in messages {
-                seen.insert(msg.compositeKey)
-            }
-            seenFingerprintsByConversation[conversationID] = seen
             return []
         }
 
@@ -484,6 +488,7 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
 
         for msg in messages {
             if seen.contains(msg.compositeKey) { continue }
+            if let retryAfter = retryAfterByMessage[msg.compositeKey], retryAfter > Date() { continue }
             guard Self.isTranslatableText(msg.text) else {
                 seen.insert(msg.compositeKey)
                 continue
@@ -500,10 +505,9 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
             } else if msg.direction == .outgoing && includeOutgoing {
                 candidates.append(msg)
             } else if msg.direction == .unknown {
-                let retries = (unknownDirectionRetries[msg.compositeKey] ?? 0) + 1
+                let retries = min((unknownDirectionRetries[msg.compositeKey] ?? 0) + 1, 4)
                 unknownDirectionRetries[msg.compositeKey] = retries
-                if retries >= 3 {
-                    seen.insert(msg.compositeKey)
+                if retries == 3 {
                     Self.logger.warning("Skipped message with unknown direction after \(retries) checks in conv '\(conversationID.prefix(10), privacy: .public)' (ts=\(msg.timestampLabel ?? "none", privacy: .public), len=\(msg.text.count))")
                 }
             }
@@ -826,6 +830,9 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
                   activeConversationIDSnapshot() == conversationID,
                   isMessageStillPresent(conversationID: conversationID, messageID: message.fingerprint) else {
                 Self.logger.info("Discarded stale translation after conversation switch or removal (conv=\(conversationID.prefix(10), privacy: .public), gen=\(expectedGeneration))")
+                if !Task.isCancelled, expectedGeneration == currentGeneration() {
+                    scheduleRetry(message, conversationID: conversationID, delay: 1)
+                }
                 return
             }
             if !bypassCache,
@@ -869,6 +876,10 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
                 translatedText: result.translatedText,
                 translationLanguage: result.targetLanguage
             )
+            workQueue.async { [weak self] in
+                self?.translationFailureCounts.removeValue(forKey: message.compositeKey)
+                self?.retryAfterByMessage.removeValue(forKey: message.compositeKey)
+            }
             sqliteStore.saveHistoryItem(item, historyEnabled: settings.saveHistoryEnabled)
             Self.logger.info("Translated message (conv=\(conversationID.prefix(10), privacy: .public), gen=\(expectedGeneration), \(result.sourceLanguage.rawValue, privacy: .public)->\(result.targetLanguage.rawValue, privacy: .public), dir=\(message.direction.rawValue, privacy: .public), provider=\(result.providerID, privacy: .public), fallback=\(result.isFallback), cache=\(result.fromCache), latency=\(result.latencyMs)ms)")
             onInlineTranslationProduced?(item, conversationID, expectedGeneration)
@@ -880,8 +891,25 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
                 pipeline.updateStatus(conversationID: conversationID, messageID: message.fingerprint, status: .failed)
             }
             let reason = error.localizedDescription
+            if !bypassCache {
+                scheduleRetry(message, conversationID: conversationID, delay: nil)
+            }
             Self.logger.error("Translation failed (conv=\(conversationID.prefix(10), privacy: .public), \(effectiveSource?.rawValue ?? "auto", privacy: .public)->\(targetLanguage.rawValue, privacy: .public)): \(reason, privacy: .public)")
             onError?("自动翻译失败：\(reason)")
+        }
+    }
+
+    /// 清除已处理标记，让仍可见或再次出现的消息在延迟后重新翻译。
+    private func scheduleRetry(_ message: WhatsAppMessage, conversationID: String, delay: TimeInterval?) {
+        pipeline.updateStatus(conversationID: conversationID, messageID: message.fingerprint, status: .failed)
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            let key = message.compositeKey
+            let count = (self.translationFailureCounts[key] ?? 0) + 1
+            self.translationFailureCounts[key] = count
+            let wait = delay ?? min(60.0 * pow(2.0, Double(min(count - 1, 4))), 900.0)
+            self.retryAfterByMessage[key] = Date().addingTimeInterval(wait)
+            self.seenFingerprintsByConversation[conversationID]?.remove(key)
         }
     }
 
