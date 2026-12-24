@@ -326,6 +326,19 @@ struct ChatLingoSelfTest {
         check(mixedBatch.count == 1 && mixedBatch.first?.text == "Brand new incoming message",
               "Partial .unknown + .outgoing do NOT block verified .incoming auto-translation")
 
+        func overlaySnapshot(_ mediaFrame: CGRect) -> WhatsAppSnapshot {
+            WhatsAppSnapshot(isRunning: true, isAccessibilityTrusted: true, bundleIdentifier: "test",
+                conversationID: "chat", contactName: "chat", messages: [], directionReliable: true,
+                inputDraftText: nil, selectedText: nil, hasInputElement: true,
+                messagesViewportFrame: CGRect(x: 0, y: 0, width: 700, height: 600),
+                diagnosticNote: "", messageBubbleFrames: [mediaFrame])
+        }
+        let mediaBefore = overlaySnapshot(CGRect(x: 10, y: 200, width: 220, height: 180))
+        let mediaAfter = overlaySnapshot(CGRect(x: 10, y: 260, width: 220, height: 180))
+        check(IncomingMessageMonitor.layoutSignature(for: mediaBefore, isVisible: true) !=
+                IncomingMessageMonitor.layoutSignature(for: mediaAfter, isVisible: true),
+              "Moving a media bubble invalidates overlay layout even when text messages do not change")
+
         // 10. V0.2.2 Unified Inline Overlay Geometry, Alignment & 1-to-1 Message ID Binding
         let appKitRect = InlineCardGeometry.convertAXRectToAppKit(
             CGRect(x: 852, y: 800, width: 279, height: 50),

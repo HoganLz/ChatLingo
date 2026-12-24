@@ -317,7 +317,7 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
     }
 
     /// Builds a 2pt-quantized geometry signature so unchanged 180ms polls and duplicate AX notifications are coalesced.
-    private static func layoutSignature(for snapshot: WhatsAppSnapshot, isVisible: Bool) -> String {
+    public static func layoutSignature(for snapshot: WhatsAppSnapshot, isVisible: Bool) -> String {
         let conv = snapshot.conversationID ?? snapshot.contactName ?? ""
         let vp = snapshot.messagesViewportFrame
         let q: (CGFloat) -> Int = { Int(($0 / 2.0).rounded()) }
@@ -330,6 +330,10 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
         for msg in snapshot.messages {
             let f = msg.axFrame
             parts.append("\(msg.fingerprint):\(q(f.origin.x)),\(q(f.origin.y)),\(q(f.width)),\(q(f.height))")
+        }
+        // 图片等非文字气泡也影响译文避让，位置变化时必须重新布局。
+        for f in snapshot.messageBubbleFrames {
+            parts.append("bubble:\(q(f.origin.x)),\(q(f.origin.y)),\(q(f.width)),\(q(f.height))")
         }
         return parts.joined(separator: "|")
     }
@@ -549,10 +553,9 @@ public final class IncomingMessageMonitor: @unchecked Sendable {
 
         onSnapshotCached?(snapshot)
         let sig = Self.layoutSignature(for: snapshot, isVisible: isWhatsAppVisible)
-        if sig != lastLayoutSignature {
-            lastLayoutSignature = sig
-            onLayoutUpdated?(snapshot, isWhatsAppVisible, trigger)
-        }
+        lastLayoutSignature = sig
+        // 每秒校对实际窗口位置，修复系统移动浮窗或丢失通知后的漂移。
+        onLayoutUpdated?(snapshot, isWhatsAppVisible, trigger)
 
         let degraded = snapshot.isRunning && snapshot.isAccessibilityTrusted && !snapshot.directionReliable
         onStateChanged?(StateUpdate(

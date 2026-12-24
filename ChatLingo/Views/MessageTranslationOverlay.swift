@@ -536,6 +536,8 @@ public final class MessageTranslationOverlayManager {
         Self.logger.info("Conversation switch conv=\(self.activeConversationID ?? "none", privacy: .public)->\(conversationID ?? "none", privacy: .public) gen=\(generation); clearing old overlay cards & AX cache")
         activeConversationID = conversationID
         activeGeneration = generation
+        lastSnapshot = nil
+        lastIsWhatsAppVisible = false
         lastRenderedAXFrameByID.removeAll()
         hoverPolicy.suppressHover(now: ProcessInfo.processInfo.systemUptime)
         hideAllPanels()
@@ -706,6 +708,7 @@ public final class MessageTranslationOverlayManager {
         }
 
         let viewportFrameChanged = !InlineCardGeometry.rectsPracticallyEqual(lastViewportAppKitFrame, viewportAppKit, tolerance: 1.5)
+            || (unifiedPanel.map { !InlineCardGeometry.rectsPracticallyEqual($0.frame, viewportAppKit, tolerance: 1.5) } ?? true)
         let bubblesChanged = !PositionedTranslationBubble.practicallyEqual(overlayState.bubbles, positioned, tolerance: 1.5)
         let panelWasVisible = unifiedPanel?.isVisible ?? false
 
